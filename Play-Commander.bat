@@ -9,6 +9,6 @@ start "" "BF2CommanderC4.exe" %mission% -win -resolution 1280 720 -log c4-play.l
 popd
 exit /b 0
 :missing
-echo Build the sibling OpenSWBF2 checkout using the README first.
+echo Run Setup.bat first. See SETUP.md for help.
 pause
 exit /b 1

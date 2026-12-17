@@ -1,6 +1,10 @@
 # BF2 RTS · Commander camera
 
-An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C4 adds a text-only faction production catalogue. The commander uses native collision picking for selection, movement and attack and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own game data and a separate upstream checkout.
+An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C4 adds a text-only faction production catalogue. The commander uses native collision picking for selection, movement and attack and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own classic game data. Setup downloads the engine.
+
+## Getting started on Windows
+
+**[Follow the beginner setup guide](SETUP.md)** for tool downloads and step-by-step instructions. Install the prerequisites, [download the ZIP](https://github.com/cursedrama/bf2-rts/archive/refs/heads/main.zip), extract it and double-click **Setup.bat**. Paste your 2005 game's **GameData** folder path. When setup says **Ready**, open **Play-Commander.bat**.
 
 ## Play
 
@@ -47,9 +51,9 @@ Right-click movement includes automatic fire. Soldiers and tank drivers keep the
 
 Orders persist when you return to TPS. The native navigator handles obstacles while the order takes priority over autonomous goals. Normal decisions resume within 1.5 horizontal units for soldiers or 3.5 for vehicles, after 45 seconds, or after two stalls. Commander infantry try a direct route after one second without progress. Other bots wait four seconds. The second stall timeout is four seconds for both. The cursor uses CollisionManager::RayHit. A hit on open terrain allows a five-pixel tolerance if a second ray confirms the unit. Drag selection checks a ray to each projected center. Movement accepts upward-facing terrain or static collision surfaces and probes formation slots near the clicked elevation. A surface can still be unreachable by the AI. Reinforcement placement continues to use the terrain heightfield. Empty vehicles, passenger seats, the human player, enemies, remote units and dead soldiers are excluded. Current caps are 96 visible markers, 12 selected bots and 32 outstanding orders.
 
-## Windows build
+## Manual Windows build for developers
 
-Use an x64 Visual Studio developer PowerShell with Git, Node.js and the C++ desktop tools. Put both repositories side by side. The commands below start inside this repository. Use a dedicated checkout because apply.mjs edits six upstream files and adds seven source files. It verifies the revision and refuses unexpected edits.
+Use an x64 Visual Studio developer PowerShell with Git, Node.js and the C++ desktop tools. Put both repositories side by side. The commands below start inside this repository. Use a dedicated checkout because apply.mjs edits seven upstream files and adds seven source files. It verifies the revision and refuses unexpected edits.
 
 ~~~powershell
 git clone https://github.com/OpenSWBF2/OpenSWBF2.git ../OpenSWBF2
@@ -98,3 +102,13 @@ The C3 scripted Kashyyyk check requested infantry on turn 326 and a vehicle on 3
 For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c4-play.log for Commander transitions.
 
 Manual checks include repeated F6 toggles while bots fight, holding fire during a transition, pausing, dying, respawning and exiting the match. No game binaries, retail data, logs or upstream checkout are distributed here.
+
+## Credits and thanks
+
+Thank you to the maintainers and contributors of these projects for sharing their work.
+
+- **[OpenSWBF2/OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2)** provides the engine, Windows build system and game data staging used by Commander. Setup downloads [revision 896dd36](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0).
+- **[OpenSWBF2/swbf2decomp](https://github.com/OpenSWBF2/swbf2decomp)** and **[Gametoast/swbf2decomp](https://github.com/Gametoast/swbf2decomp)** provided the reconstruction work and Steam reference used in early research into player state and the game loop.
+- **[Empire Battlefront](https://github.com/cursedrama/empire-battlefront)** is the parent project where the cross-game experiments and commander prototype began.
+
+Only the first repository is downloaded by setup. All game assets come from your own installation.
