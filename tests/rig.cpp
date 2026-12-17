@@ -1,9 +1,27 @@
 #include "../src/CommanderRig.h"
 #include <cassert>
 #include "../src/CommanderSelection.h"
+#include "../src/CommanderSupply.h"
 int main()
 {
     using namespace Commander;
+    Request squad;
+    assert(!squad.begin(-1,42,1,4,0));
+    assert(!squad.begin(0,42,0,4,0));
+    assert(squad.begin(0,42,1,4,10));
+    assert(!squad.begin(1,43,2,4,15));
+    assert(squad.valid(1,42,69) && !squad.valid(1,42,70));
+    assert(!squad.valid(2,42,20) && !squad.valid(1,43,20));
+    for(int i=0;i<4;++i) squad.delivered();
+    assert(!squad.pending() && squad.remaining==0);
+    assert(squad.begin(1,43,2,1,80));
+    squad.cancel();
+    assert(!squad.valid(2,43,81));
+    assert(reserveTroops(12,16,89,false));
+    assert(!reserveTroops(11,16,89,false));
+    assert(!reserveTroops(12,16,90,false));
+    assert(!reserveTroops(12,16,89,true));
+    assert(!reserveTroops(7,10,1,false));
     CommanderRig r;
     r.tilt(1000);
     assert(r.pitch == 1.48f);

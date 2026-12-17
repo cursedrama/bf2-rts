@@ -11,9 +11,9 @@ const revision='896dd36baaec71a6abbad7a366e8f38aeae9e6a0';
 if(git('rev-parse','HEAD').trim()!==revision)throw Error('Expected OpenSWBF2 '+revision);
 const dir='src/Battlefront2/Source/';
 const normalize=s=>s.replaceAll('\r\n','\n');
-const previous=new Set(["c520acd0ec56b3c419144de8c7969e75729dbd1b15b4e166038587bd1b5dd9ca","ba8f51b50c66b190c4fda3c882e0eca9b1ad402017b2b7c551f3a5160a05d963"]);
+const previous=new Set(["0d88cda741ed8b03fdcc9f76a3f466267f6803aea4243fbd74b1561d7d1daea2","d9c5ef1ab9f6dddae881e3cf3bb4ee6ddceaa041852e4264ba2fee19e976f7c7","c520acd0ec56b3c419144de8c7969e75729dbd1b15b4e166038587bd1b5dd9ca","ba8f51b50c66b190c4fda3c882e0eca9b1ad402017b2b7c551f3a5160a05d963"]);
 const writes=[];
-for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cpp']){
+for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cpp','Character.cpp','VehicleSpawn.cpp']){
   const path=join(cwd,dir,file);
   const original=normalize(git('show','HEAD:'+dir+file));
   const current=readFileSync(path,'latin1');
@@ -22,6 +22,13 @@ for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cp
       .replace('CameraManager::~CameraManager()\n{','$&\n    Commander::Reset();')
       .replace('        mCurGameCamera[mUpdatedCameraId]->SetupIconVisibility(mUpdatedCameraId);',
         '$&\n        if (mUpdatedCameraId == 0)\n            Commander::Update(mRedCamera[0], fDeltaTime, IsChaseMode(0), bScope);')
+    : file==='Character.cpp'
+    ? original.replace('bool Character::Update(float fDeltaTime)', 'namespace Commander { bool RouteSpawn(Character*,int,int); void CountSpawn(Character*,int); }\n\n$&')
+      .replace('    Spawn(mPost->GetMatrixOnSpawnPath(mTeamNumber != GetTeam(mPost->GetGameObject())));',
+        '    if (Commander::RouteSpawn(this,iAIAlive,netNumBots)) return true;\n    const int commanderPost=mPost->GetIndex();\n$&\n    Commander::CountSpawn(this,commanderPost);')
+    : file==='VehicleSpawn.cpp'
+    ? original.replace('bool VehicleSpawn::Update(float fDeltaTime)', 'namespace Commander { bool ServicePad(VehicleSpawn*,float); }\n\n$&')
+      .replace('        UpdateSpawn(fDeltaTime);','        if (!Commander::ServicePad(this,fDeltaTime)) UpdateSpawn(fDeltaTime);')
     : file==='UnitController.cpp'
     ? original.replace('void UnitController::UpdateHighLevel()', 'namespace Commander { bool Move(UnitController* bot); }\n\n$&')
       .replace('    mLowLevelUpdateSkipDt = dt + mLowLevelUpdateSkipDt;', '    Commander::Move(this);\n    mLowLevelUpdateSkipDt = dt + mLowLevelUpdateSkipDt;')
@@ -36,13 +43,13 @@ for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cp
   let i=0;
   const updated=source.split('\n').map(line=>{
     if(i<lines.length && lines[i].replace(/\r$/,'')===line)return lines[i++];
-    if(line.includes('Commander::Blocks(mOwner)')||line.includes('!Commander::Move(this)'))i++;
+    if(line.includes('Commander::Blocks(mOwner)')||line.includes('!Commander::Move(this)')||line.includes('!Commander::ServicePad('))i++;
     return line+(lines[i]?.endsWith('\r')?'\r':'');
   }).join('\n');
   if(normalize(updated)!==source)throw Error('Integration failed');
   writes.push([path,updated]);
 }
-for(const file of ['CommanderCamera.inl','CommanderRig.h','CommanderSelection.h','CommanderOrders.inl']){
+for(const file of ['CommanderCamera.inl','CommanderRig.h','CommanderSelection.h','CommanderOrders.inl','CommanderSupply.h','CommanderSupply.inl','CommanderPanel.inl']){
   const path=join(cwd,dir,file);
   const source=readFileSync(join(root,'src',file),'latin1');
   // Permit updates from the published C1 files while protecting local edits.

@@ -149,14 +149,7 @@ struct Overlay
 };
 static Overlay* hud;
 
-static void closeOverlay()
-{
-    delete hud;
-    hud=nullptr;
-    dragging=false;
-    selected.count=0;
-    feedbackUntil=0;
-}
+
 
 static bool project(RedCamera* camera, const PblVector3& point, float w, float h, Point& pixel)
 {
@@ -183,6 +176,18 @@ static bool terrain(RedCamera* camera,float w,float h,PblVector3& hit)
     const float x=hit.x+RedTerrain::_fTerrainCenterX,z=hit.z+RedTerrain::_fTerrainCenterZ;
     return x>0 && z>0 && x<limit && z<limit;
 }
+#include "CommanderPanel.inl"
+
+static void closeOverlay()
+{
+    delete panel; panel=nullptr; consumedClick=false;
+    delete hud;
+    hud=nullptr;
+    dragging=false;
+    selected.count=0;
+    feedbackUntil=0;
+}
+
 static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedKeyboard* keys, int testStep)
 {
     const float w=float(RedInterfaceScreen::GetScreenWidth()), h=float(RedInterfaceScreen::GetScreenHeight());
@@ -217,16 +222,11 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     for (int i=selected.count-1;i>=0;--i) if (!valid[i]) selected.remove(i);
 #ifdef BF2_COMMANDER_SMOKE
     buttons=0;
-    if (testStep==64 && n) { cursor=shown[0].pixel; buttons=1; }
-    if (testStep==70) { cursor={w*.54f,h*.38f}; buttons=2; }
-    if (testStep==135) { cursor={1,1}; buttons=1; }
-    if (testStep==136) cursor={w-1,h-1};
-    if (testStep==142) { cursor={w*.38f,h*.55f}; buttons=2; }
-    if (testStep==63) LOG(LogRender, Inform, "Commander: visible bots=%d",n);
 #endif
-    const unsigned press=buttons&~lastButtons;
-    const unsigned release=lastButtons&~buttons;
+    unsigned press=buttons&~lastButtons;
+    unsigned release=lastButtons&~buttons;
     lastButtons=buttons;
+    if (supplyInput(camera,player,keys,w,h,press,release,testStep)) { press=release=0; dragging=false; }
     if (press&1) { anchor=cursor; dragging=true; }
     int nearest=-1;
     float best=18.f*18.f;
@@ -277,6 +277,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
             ui.marker(dest,5);
         }
     }
+    drawPosts(ui,camera,player->GetTeamNumber(),w,h);
     if (dragging) { ui.color(85,250,165); ui.box(anchor,cursor); }
     for (int pass=0; pass<3; ++pass)
     {

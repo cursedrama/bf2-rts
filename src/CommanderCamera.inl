@@ -7,11 +7,16 @@
 
 #include "CommanderSelection.h"
 #include "UnitController.h"
+#include "CommandPostManager.h"
+#include "VehicleSpawn.h"
+#include "RedEngineFL/Interface/RedTextElement.h"
 #include "RedEngineFL/Interface/RedVectorElement.h"
 UnitController* UnitControllerPtr(Controllable*);
 #ifdef BF2_COMMANDER_SMOKE
 namespace RedScreenShot { bool TakeScreenShot(); }
 #endif
+#include "RedEngineFL/Interface/RedBitmapElement.h"
+#include "CommanderSupply.inl"
 extern bool gAppActive;
 
 namespace Commander
@@ -26,6 +31,7 @@ void Reset()
 {
     closeOverlay();
     clearOrders();
+    Supply::reset();
     rig = CommanderRig{};
     deployment = nullptr;
 }
@@ -54,6 +60,8 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
         Reset();
         return;
     }
+    if (Supply::infantry.pending()) Supply::validateQueue(Supply::infantry);
+    if (Supply::vehicle.pending()) Supply::validateQueue(Supply::vehicle);
     RedKeyboard* keys = RedInputManager::GetKeyboard(0);
     RedMouse* mouse = RedInputManager::GetMouse(0);
     if (!keys || !keys->m_connected || !mouse)
@@ -81,7 +89,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
         RedTerrain::_iPointsPerDimension > 3;
 #ifdef BF2_COMMANDER_SMOKE
     if (allowed && dt > 0) ++step;
-    toggle = step == 15 || step == 210;
+    toggle = step == 15 || step == 510;
 #endif
     const bool wasActive = rig.active;
     const bool move = keys->IsKeyDown(DIK_W) || keys->IsKeyDown(DIK_S) ||
@@ -94,6 +102,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     if (!input && allowed)
     {
         if (hud) hud->group.Enable(false);
+        if (panel) panel->group.Enable(false);
         dragging=false;
         lastButtons=mouse->m_uiDownButtons;
         rig.held = toggle;
@@ -122,7 +131,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     if (input && dt > 0)
     {
 #ifdef BF2_COMMANDER_SMOKE
-        if (step >= 160) { rig.tilt(1); rig.pan(dt, 1, 0, 2, step == 170 ? 120 : 0); }
+        if (step >= 475) { rig.tilt(1); rig.pan(dt, 1, 0, 2, step == 482 ? 120 : 0); }
 #else
         if (mouse->m_uiDownButtons & 4) rig.tilt(float(mouse->m_dY));
         rig.pan(dt, keys->IsKeyDown(DIK_W) - keys->IsKeyDown(DIK_S),
@@ -131,21 +140,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 #endif
     }
 #ifdef BF2_COMMANDER_SMOKE
-    if (step==60 || step==120) {
-        int bots=0,alive=0;
-        for(int i=0;i<Character::sCharacterLimit;i++){
-            auto* who=Character::GetPtr(i);
-            if (who && who->mUnit) ++alive;
-            auto* u=friendly(who,player);
-            if(!u) continue;
-            if(!bots && step==60){
-                const auto p=u->GetMatrix().GetTranslation();
-                rig.x=p.x; rig.z=p.z;
-            }
-            ++bots;
-        }
-        LOG(LogRender, Inform,"Commander: slots=%d live=%d friendly=%d",Character::sCharacterLimit,alive,bots);
-    }
+    if (step==25) Supply::cycle(player->GetTeamNumber());
 #endif
     const float cell = RedTerrain::_fMetersPerPoint;
     const float extent = (RedTerrain::_iPointsPerDimension - 2) * cell;
@@ -162,7 +157,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     camera->SetZoom(1.0f);
 #ifdef BF2_COMMANDER_SMOKE
     interact(camera,player,mouse,keys,step);
-    if (step==150) RedScreenShot::TakeScreenShot();
+    if (step==460) RedScreenShot::TakeScreenShot();
 #else
     interact(camera,player,mouse,keys,0);
 #endif
