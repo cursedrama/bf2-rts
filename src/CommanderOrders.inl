@@ -51,9 +51,9 @@ static Order* lookup(unsigned id)
     return nullptr;
 }
 
-static bool hostile(GameObject* obj,GameObject* observer)
+static bool targetable(GameObject* obj)
 {
-    if (!obj || !obj->IsAlive() || !observer->IsMyEnemy(obj)) return false;
+    if (!obj || !obj->IsAlive()) return false;
     if (obj->IsRtti(EntitySoldier::rttiHashEntitySoldier))
     {
         auto* unit=obj->GetControllable();
@@ -61,6 +61,11 @@ static bool hostile(GameObject* obj,GameObject* observer)
         return c && !c->mVehicle && !c->mRemote && c->mUnit==unit;
     }
     return AIUtil::IsVehicle(obj);
+}
+
+static bool hostile(GameObject* obj,GameObject* observer)
+{
+    return targetable(obj) && observer->IsMyEnemy(obj);
 }
 
 static PblVector3 aimPoint(GameObject* obj)
@@ -362,7 +367,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     {
         auto* obj=objects[i];
         Point p;
-        if (hostile(obj,player->mUnit->GetGameObject()) && project(camera,aimPoint(obj),w,h,p))
+        if (targetable(obj) && project(camera,aimPoint(obj),w,h,p))
             enemies[count++]={obj,p,AIUtil::IsVehicle(obj)};
     }
     struct Candidate { unsigned id; Point pixel; bool armor; };

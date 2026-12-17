@@ -2,6 +2,7 @@
 #include "Weapon.h"
 #endif
 #include "CommanderRig.h"
+#include "Battlefront2/Platform/Pc/pcSpawnDisplay.h"
 #include "Entity.h"
 #include "EntitySoldier.h"
 #include "GameLoop.h"
@@ -36,6 +37,10 @@ namespace Commander
 {
 static CommanderRig rig;
 static Controllable* deployment;
+bool Detached()
+{
+    return rig.active && !deployment && !NetGame::IsEnabled() && !GameLoop::IsGameOver();
+}
 
 static void closeOverlay();
 static void clearOrders();
@@ -95,14 +100,41 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 #endif
     Character* player = NetGame::GetLocalPlayer(0);
     Controllable* unit = player && !player->mRemote && !player->mVehicle ? player->mUnit : nullptr;
-    const bool allowed = chase && !scoped && !GameLoop::IsGameOver() && unit &&
-        unit->GetGameObject() && unit->GetGameObject()->IsAlive() &&
-        unit->GetEntity() && unit->GetEntity()->IsRtti(EntitySoldier::rttiHashEntitySoldier) &&
-        (!deployment || deployment == unit) && RedTerrain::_puiHeight &&
-        RedTerrain::_iPointsPerDimension > 3;
+    auto* display=SpawnDisplay::Instance(0);
+#ifdef BF2_COMMANDER_SMOKE
+    if (display && display->mVisible && display->IsSelectingTeam() && !step)
+    {
+        display->AcceptSide(3);
+        display->mMode=SpawnDisplay::eSPAWNDISPLAY;
+    }
+#endif
+    const bool picking=display && display->mVisible && display->mMode==SpawnDisplay::eSPAWNDISPLAY &&
+                       !display->IsSpectateMode() && !display->IsWaitingForTeam();
+    const bool dying=unit && (!unit->GetGameObject() || !unit->GetGameObject()->IsAlive());
+    const bool detached=player && (!player->mUnit || (rig.active && dying)) && !player->mRemote && !player->mVehicle;
+    const bool live=chase && !scoped && unit && unit->GetGameObject() && unit->GetGameObject()->IsAlive() &&
+        unit->GetEntity() && unit->GetEntity()->IsRtti(EntitySoldier::rttiHashEntitySoldier);
+    const bool allowed=player && player->GetTeamPtr() && Supply::localTeam() && !GameLoop::IsGameOver() &&
+        RedTerrain::_puiHeight && RedTerrain::_iPointsPerDimension>3 &&
+        (live || (detached && (picking || rig.active)));
+    if (rig.active && detached && deployment)
+    {
+        deployment=nullptr;
+        LOG(LogRender,Inform,"C3.7 continuing command after death");
+    }
 #ifdef BF2_COMMANDER_SMOKE
     if (allowed && dt > 0) ++step;
-    toggle = step == 15 || step == 510;
+    if (step==100 || step==509 || step==520 || step==610 || step==790 || step==830)
+        LOG(LogRender,Inform,"C3.7 step=%d active=%d soldier=%d display=%d",step,rig.active,unit!=nullptr,display && display->mVisible);
+    if (step==13 || step==580) RedScreenShot::TakeScreenShot();
+    if (step==585 && picking && detached)
+    {
+        display->mMode=SpawnDisplay::eFINISHED;
+        display->SendSpawnReadyMessage();
+    }
+    if (step==620 && live && rig.active)
+        unit->GetGameObject()->SetCurHealth(0,true,nullptr);
+    toggle = step == 15 || step == 510 || step==605 || step==810;
 #endif
     const bool wasActive = rig.active;
     const bool move = keys->IsKeyDown(DIK_W) || keys->IsKeyDown(DIK_S) ||
@@ -130,9 +162,23 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
         if (!rig.waitForRelease) deployment = nullptr;
         return;
     }
-    if (!wasActive)
+    if (detached)
     {
-        deployment = unit;
+        if (!player->mUnit && player->mSpawnReady) player->SetSpawnReady(false);
+        if (display && display->mVisible) display->Hide(player);
+    }
+    deployment=detached?nullptr:unit;
+    if (!wasActive && detached)
+    {
+        rig.x=rig.z=rig.yaw=0;
+        rig.distance=55;
+        rig.pitch=.96f;
+        Supply::chosen=-1;
+        Supply::cycle(player->GetTeamNumber());
+        LOG(LogRender,Inform,"C3.7 independent command team=%d post=%d",player->GetTeamNumber(),Supply::chosen);
+    }
+    else if (!wasActive)
+    {
         const PblVector3 pos = unit->GetGameObject()->GetMatrix().GetTranslation();
         const PblVector3 back = camera->GetMatrix().GetZAxis();
         rig.x = pos.x;
@@ -182,7 +228,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     camera->SetZoom(1.0f);
 #ifdef BF2_COMMANDER_SMOKE
     interact(camera,player,mouse,keys,step);
-    if (step==225) RedScreenShot::TakeScreenShot();
+    if (step==60) RedScreenShot::TakeScreenShot();
 #else
     interact(camera,player,mouse,keys,0);
 #endif

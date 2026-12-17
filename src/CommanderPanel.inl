@@ -177,6 +177,8 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         placing==2 && model?model->label:"SQUAD", over?"Aim on terrain":validDrop?"LMB deploy":"Blocked");
     else if (GameLoop::GetMissionTime()<until) snprintf(caption,sizeof(caption),"SANDBOX   %s",message);
 
+    if (Detached() && !placing && GameLoop::GetMissionTime()>=until)
+        snprintf(caption,sizeof(caption),"COMMAND   F6 Deploy   Vehicle   %s",model?model->label:"N/A");
     panel->row(0,caption,left,top,660,false,true);
     const char* names[]={"P Next CP",a,b,"R Select","X Cancel"};
     const bool ready[]={true,!infantry.pending() && available(team)>=4,model && readyVehicles && !vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
