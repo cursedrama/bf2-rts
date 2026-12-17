@@ -11,7 +11,7 @@ const revision='896dd36baaec71a6abbad7a366e8f38aeae9e6a0';
 if(git('rev-parse','HEAD').trim()!==revision)throw Error('Expected OpenSWBF2 '+revision);
 const dir='src/Battlefront2/Source/';
 const normalize=s=>s.replaceAll('\r\n','\n');
-const previous=new Set(["0d88cda741ed8b03fdcc9f76a3f466267f6803aea4243fbd74b1561d7d1daea2","d9c5ef1ab9f6dddae881e3cf3bb4ee6ddceaa041852e4264ba2fee19e976f7c7","c520acd0ec56b3c419144de8c7969e75729dbd1b15b4e166038587bd1b5dd9ca","ba8f51b50c66b190c4fda3c882e0eca9b1ad402017b2b7c551f3a5160a05d963"]);
+const previous=new Set(["bdc97fb08fc12dbf5d908515b32ec5ccbdea8e263cb3bb0fddd35cd475390f76","8a19c6793546813c079f36f5ad8c894e2be689b341a413b1de29538187285a33","2287caf97a5046c15e4fc1f3089352056be1aac2517c451401dd9a1ebb5a98d1","5d35c7828c376a8c60660a45a4de112da4f8edc3001680a84ded2dbbeb7e6cd6","0d88cda741ed8b03fdcc9f76a3f466267f6803aea4243fbd74b1561d7d1daea2","d9c5ef1ab9f6dddae881e3cf3bb4ee6ddceaa041852e4264ba2fee19e976f7c7","c520acd0ec56b3c419144de8c7969e75729dbd1b15b4e166038587bd1b5dd9ca","ba8f51b50c66b190c4fda3c882e0eca9b1ad402017b2b7c551f3a5160a05d963"]);
 const writes=[];
 for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cpp','Character.cpp','VehicleSpawn.cpp']){
   const path=join(cwd,dir,file);

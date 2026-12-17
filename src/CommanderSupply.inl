@@ -2,9 +2,45 @@
 
 namespace Commander
 {
+static float Ground(float,float);
+void CountSpawn(Character*,int);
 namespace Supply
 {
 static Request infantry, vehicle;
+static int placing;
+static bool validDrop, autoSelect;
+static PblVector3 preview, squadDrop, armorDrop;
+
+static PblVector3 slot(PblVector3 p,int i,float radius)
+{
+    p.x+=(i&1)?radius:-radius;
+    p.z+=(i&2)?radius:-radius;
+    p.y=Ground(p.x,p.z);
+    return p;
+}
+
+static bool clearSite(const PblVector3& p,float radius)
+{
+    const float edge=(RedTerrain::_iPointsPerDimension-2)*RedTerrain::_fMetersPerPoint;
+    const float x=p.x+RedTerrain::_fTerrainCenterX,z=p.z+RedTerrain::_fTerrainCenterZ;
+    if (x<=radius || z<=radius || x>=edge-radius || z>=edge-radius) return false;
+    if (BoundaryManager::Instance() && BoundaryManager::Instance()->IsOutOfBounds(p)) return false;
+    float water;
+    if (RedWater::GetWaterHeight(p,water) && water>p.y+.15f) return false;
+    GameObject* obj[1];
+    return !CollisionManager::GetObjectsInRange(p+PblVector3(0,1,0),radius,obj,1,nullptr,0x3a);
+}
+
+static bool allowedDrop(PblVector3 p,bool armor)
+{
+    if (!clearSite(p,armor?4.f:.8f)) return false;
+    for(int i=0;i<4;++i)
+    {
+        auto q=slot(p,i,armor?4.f:1.6f);
+        if (fabsf(q.y-p.y)>(armor?1.25f:.8f) || !clearSite(q,.8f)) return false;
+    }
+    return true;
+}
 static int chosen=-1;
 static unsigned recruits[4];
 static int received;
@@ -30,7 +66,7 @@ static void notify(const char* text)
 
 static void reset()
 {
-    infantry={}; vehicle={}; chosen=-1; received=0; troopsReleased=false;
+    placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0; troopsReleased=false;
     for (bool& b:padReleased) b=false;
     heldKeys=0; until=0;
 }
@@ -87,8 +123,11 @@ static void request(bool armor,int team)
     if (armor && !pads(cp,team)) { notify("No vehicle pad here"); return; }
     if (!q.begin(chosen,cp->GetGameObject()->GetHandleId(),team,armor?1:4,GameLoop::GetMissionTime()))
     { notify("Already queued"); return; }
-    if (!armor) { received=0; troopsReleased=true; }
-    else retryAt=0;
+    if (!armor) { squadDrop=preview; received=0; troopsReleased=true; }
+    else { armorDrop=preview; retryAt=0; }
+    placing=0;
+    notify(armor?"Vehicle requested":"Squad requested");
+    LOG(LogRender,Inform,"Sandbox target %.1f %.1f %.1f",preview.x,preview.y,preview.z);
     LOG(LogRender,Inform,"C3: requested %d at post %d team %d",q.remaining,chosen,team);
 }
 }
@@ -101,8 +140,14 @@ bool RouteSpawn(Character* who,int alive,int cap)
         who->GetTeamNumber()!=localTeam() || !who->GetTeamNumber()) return false;
     if (auto* cp=validateQueue(infantry))
     {
+        auto target=slot(squadDrop,received,1.6f);
+        if (!clearSite(target,.8f)) return true;
         who->SelectPost(cp);
-        return false;
+        PblMatrix transform=cp->GetMatrix();
+        transform.SetTranslation(target+PblVector3(0,.2f,0));
+        who->Spawn(transform);
+        CountSpawn(who,infantry.post);
+        return true;
     }
     return reserves() && reserveTroops(alive,cap,GameLoop::GetMissionTime(),troopsReleased);
 }
@@ -118,7 +163,9 @@ void CountSpawn(Character* who,int postIndex)
     recruits[received++]=id;
     infantry.delivered();
     LOG(LogRender,Inform,"C3: soldier %u at post %d, %d remaining",id,postIndex,infantry.remaining);
-    if (!infantry.pending()) notify("Squad deployed");
+    const auto pos=unit->GetMatrix()[3];
+    LOG(LogRender,Inform,"Sandbox soldier %.1f %.1f %.1f",pos.x,pos.y,pos.z);
+    if (!infantry.pending()) { autoSelect=true; notify("Squad deployed"); }
 }
 
 // Called on BF2's normal vehicle turn, only for spawners below their live cap.
@@ -132,15 +179,35 @@ bool ServicePad(VehicleSpawn* pad,float dt)
     if (!cp || (const CommandPost*)pad->mCommandPost!=cp) return false;
     if (vehicle.pending() && validateQueue(vehicle)==cp)
     {
-        if (GameLoop::GetMissionTime()<retryAt) return false;
+        if (GameLoop::GetMissionTime()<retryAt || !allowedDrop(armorDrop,true)) return true;
         const int before=pad->mTrackerList.GetCount();
         const bool previous=pad->mSpawnTrigger;
         const float timer=pad->mSpawnTimer;
         pad->mSpawnTrigger=true;
         pad->mSpawnTimer=0;
+        // Only the pending build uses the target. Restore the map pad for ordinary respawns.
+        const auto saved=pad->mMatrix;
+        // RedRegion has a registered lifetime. Never copy the region itself.
+        const auto bounds=pad->mSpawnRegion.mMatrix;
+        const auto size=pad->mSpawnRegion.mSize;
+        const auto type=pad->mSpawnRegion.mType;
+        pad->mMatrix.SetTranslation(armorDrop);
         pad->UpdateSpawn(dt);
+        pad->mMatrix=saved;
+        pad->mSpawnRegion.mMatrix=bounds;
+        pad->mSpawnRegion.mSize=size;
+        pad->mSpawnRegion.mType=type;
         if (pad->mTrackerList.GetCount()>before)
         {
+#ifdef BF2_COMMANDER_SMOKE
+            for (PblList<VehicleSpawn::VehicleTracker>::Itor it(pad->mTrackerList);it;++it)
+            {
+                GameObject* obj=it->mVehicle;
+                if (!obj) continue;
+                const auto pos=obj->GetMatrix()[3];
+                LOG(LogRender,Inform,"Sandbox vehicle %.1f %.1f %.1f",pos.x,pos.y,pos.z);
+            }
+#endif
             vehicle.delivered();
             padReleased[index]=true;
             LOG(LogRender,Inform,"C3: vehicle built at post %d, tracked %d -> %d",index,before,before+1);

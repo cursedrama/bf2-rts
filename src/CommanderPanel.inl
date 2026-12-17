@@ -90,7 +90,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     if (!panel) panel=new SupplyPanel;
     panel->group.Enable(true);
     if (!post(chosen,team)) chosen=-1;
-    float left=w*.5f-330, top=h-124;
+    float left=w*.5f-330, top=h-157;
     const bool over=cursor.inside({left,top},{left+660,top+64});
     int hover=-1;
     const float widths[]={134,150,132,124,108};
@@ -104,11 +104,13 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         (keys->IsKeyDown(DIK_V)?4:0)|(keys->IsKeyDown(DIK_R)?8:0)|(keys->IsKeyDown(DIK_X)?16:0);
     unsigned action=hot & ~heldKeys;
     heldKeys=hot;
+    if (autoSelect) { autoSelect=false; selectRecruits(player); }
+    const bool aiming=placing!=0;
     if (press&1)
     {
         consumedClick=over;
         if (over && hover>=0) action|=1u<<hover;
-        if (!over)
+        if (!over && !aiming)
         {
             for(int i=0;i<16;++i)
             {
@@ -124,18 +126,45 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
             }
         }
     }
-#ifdef BF2_COMMANDER_SMOKE
-    if (testStep==326) action=2;
-    if (testStep==328) action=4;
-    if (testStep==456) action=8;
-#endif
-    if (action&1) cycle(team);
-    if (action&2) request(false,team);
-    if (action&4) request(true,team);
-    if (action&8) selectRecruits(player);
-    if (action&16) { infantry.cancel(); vehicle.cancel(); notify("Queue cleared"); }
 
+    if (action&1) cycle(team);
+    if (action&6)
+    {
+        const bool armor=(action&4)!=0;
+        int best=-1;
+        // Prefer the selected source, then another friendly post with capacity.
+        for(int i=0;i<16;++i)
+        {
+            int index=((chosen<0?0:chosen)+i)%16;
+            auto* source=post(index,team);
+            if (!source) continue;
+            int free=0;
+            if (armor && !pads(source,team,nullptr,&free)) continue;
+            if (best<0) best=index;
+            if (!armor || free) { best=index; break; }
+        }
+        if ((armor?vehicle:infantry).pending()) notify("Already queued");
+        else if (best<0) notify(armor?"No friendly vehicle pad":"No friendly spawn");
+        else { chosen=best; placing=armor?2:1; }
+    }
+    if (action&8) selectRecruits(player);
+    if ((action&16) || (aiming && (press&2)))
+    {
+        if (placing) { placing=0; notify("Placement cancelled"); }
+        else { infantry.cancel(); vehicle.cancel(); notify("Queue cleared"); }
+    }
     auto* cp=post(chosen,team);
+    if (placing)
+    {
+        validDrop=!over && cp && (placing==1 || pads(cp,team)) &&
+            terrain(camera,w,h,preview) && allowedDrop(preview,placing==2);
+        if (!over && (press&1))
+        {
+            consumedClick=true;
+            if (validDrop) request(placing==2,team);
+            else notify("Blocked");
+        }
+    }
     int free=0;
     const int total=cp?pads(cp,team,nullptr,&free):0;
     char caption[96],a[40],b[40];
@@ -146,16 +175,20 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     if (!cp) snprintf(caption,sizeof(caption),"REINFORCEMENTS   Click a cyan post or press P");
     else snprintf(caption,sizeof(caption),"CP %d   Pads %d/%d free   %s",chosen+1,free,total,
         GameLoop::GetMissionTime()<until?message:!total?"Infantry only":free?"Ready":"Vehicle queue available");
+    if (placing) snprintf(caption,sizeof(caption),"%s  %s  RMB cancel",
+        placing==2?"VEHICLE":"SQUAD", over?"Aim on terrain":validDrop?"LMB deploy":"Blocked");
+    else if (GameLoop::GetMissionTime()<until) snprintf(caption,sizeof(caption),"SANDBOX   %s",message);
+    else if (!cp) snprintf(caption,sizeof(caption),"SANDBOX   Choose squad or vehicle");
     panel->row(0,caption,left,top,660,false,true);
     const char* names[]={"P Next CP",a,b,"R Select","X Cancel"};
-    const bool ready[]={true,cp&&!infantry.pending(),total&&!vehicle.pending(),received>0,infantry.pending()||vehicle.pending()};
+    const bool ready[]={true,!infantry.pending(),!vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
     x=left;
     for(int i=0;i<5;i++)
     {
         panel->row(i+1,names[i],x,top+33,widths[i],hover==i,ready[i]);
         x+=widths[i]+3;
     }
-    const bool captured=consumedClick || (over && !dragging);
+    const bool captured=aiming || placing || consumedClick || (over && !dragging);
     if (release&1) consumedClick=false;
     return captured;
 }

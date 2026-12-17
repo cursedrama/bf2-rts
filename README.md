@@ -1,6 +1,6 @@
 # BF2 RTS · Commander camera
 
-An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C3 adds reinforcements and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own game data and a separate upstream checkout.
+An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C3.1 adds sandbox placement and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own game data and a separate upstream checkout.
 
 ## Play
 
@@ -18,14 +18,16 @@ Run **Play-Commander.bat** after building. Deploy as infantry in third person an
 | Left click empty space | Clear selection |
 | Right click terrain | Send selected bots to separate spots around the clicked point |
 | P / click a friendly diamond | Cycle and center on a friendly post / select it in place |
-| I | Request four infantry bots at that post |
-| V | Request one map-defined vehicle on a linked pad |
+| I | Preview a four-soldier formation |
+| V | Preview one map-defined vehicle |
 | R | Select surviving eligible soldiers from the latest request |
-| X | Cancel both pending requests |
+| X | Cancel placement, otherwise clear both pending requests |
 
 ### Reinforcements
 
-The panel buttons also accept clicks. Start on Kashyyyk and use P to find a post with a free pad. For Geonosis run **Play-Commander.bat geo**. Its starting Republic posts lack fixed vehicle pads.
+The panel buttons also accept clicks. On Kashyyyk press I or V, move the cursor onto open ground, then left-click to confirm or right-click to cancel. Green markers show the four spawn positions or an approximate vehicle footprint. Red means blocked. The checks sample the terrain, mission boundary, water, slope and nearby objects. Avoid roofs, tunnels and bridges because the cursor targets the heightfield. The latest completed squad is selected automatically in commander view.
+
+The destination has no command-post radius restriction. C3.1 automatically chooses a friendly source, preferring a free vehicle pad. P is optional. New units spawn at the chosen destination using existing AI and vehicle slots. No live troops or vehicles are relocated. Independent population and vehicle factories are still future work. For Geonosis run **Play-Commander.bat geo**. Its starting Republic posts lack fixed vehicle pads.
 
 The launcher sets BF2_RTS_RESERVES=1 for the game process. For the first 90 seconds of mission time it can hold four friendly bot slots on teams with capacity of at least 12 and one pad at friendly posts with multiple pads. A first deployment releases the corresponding reserve. Leave the variable unset for normal opening spawns.
 
@@ -51,13 +53,13 @@ Set-Location ../bf2-rts
 node apply.mjs
 if ($LASTEXITCODE) { throw 'Integration failed' }
 Set-Location ../OpenSWBF2
-MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC3 /p:SWBF2_NOSTAGE=true @flags
+MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC31 /p:SWBF2_NOSTAGE=true @flags
 if ($LASTEXITCODE) { throw 'Commander build failed' }
 Set-Location ../bf2-rts
 .\Play-Commander.bat
 ~~~
 
-The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC3.exe beside the baseline. Neither executable belongs in the retail folder.
+The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC31.exe beside the baseline. Neither executable belongs in the retail folder.
 
 ## Architecture and checks
 
@@ -65,8 +67,10 @@ CameraManager calls the extension after native camera setup for view zero. The c
 
 Run **test.cmd** from a Visual Studio developer shell in this folder. It checks ten toggle cycles, held keys, deployment loss, pan, rotation, tilt, zoom limits, selection, group spacing, duplicate requests, expiry, post identity, cancellation and reserve thresholds.
 
-The offline Geonosis reference at turn 1,500 matched the baseline state 0x8B7A2910. The C3 scripted Kashyyyk check requested infantry on turn 326 and a vehicle on 328. The vehicle appeared on 329, four soldiers arrived by 351 and squad selection succeeded on 456. The run finished at frame 601.
+The offline Geonosis reference at turn 1,500 matched the baseline state 0x8B7A2910. The C3.1 scripted Kashyyyk run rejected a blocked vehicle site, cancelled placement, deployed four soldiers around the selected point and built a vehicle at the second target. It selected the squad, returned to chase view and exited successfully after 601 frames.
 
-For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c3-play.log for Commander transitions.
+The C3 scripted Kashyyyk check requested infantry on turn 326 and a vehicle on 328. The vehicle appeared on 329, four soldiers arrived by 351 and squad selection succeeded on 456. The run finished at frame 601.
+
+For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c31-play.log for Commander transitions.
 
 Manual checks include repeated F6 toggles while bots fight, holding fire during a transition, pausing, dying, respawning and exiting the match. No game binaries, retail data, logs or upstream checkout are distributed here.

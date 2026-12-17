@@ -180,6 +180,7 @@ static bool terrain(RedCamera* camera,float w,float h,PblVector3& hit)
 
 static void closeOverlay()
 {
+    Supply::placing=0; Supply::autoSelect=false;
     delete panel; panel=nullptr; consumedClick=false;
     delete hud;
     hud=nullptr;
@@ -222,6 +223,13 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     for (int i=selected.count-1;i>=0;--i) if (!valid[i]) selected.remove(i);
 #ifdef BF2_COMMANDER_SMOKE
     buttons=0;
+    if (testStep==300) { cursor={w/2+24,h-108}; buttons=1; }
+    if (testStep==302) { cursor={w*.62f,h*.48f}; buttons=1; }
+    if (testStep==304) buttons=2;
+    if (testStep==315 || testStep==335) { cursor={w/2+(testStep==315?-120.f:24.f),h-108}; buttons=1; }
+    if (testStep>=316 && testStep<=326) cursor={w*.40f,h*.5f};
+    if (testStep>=336 && testStep<=346) cursor={w*.50f,h*.30f};
+    if (testStep==326 || testStep==346) buttons=1;
 #endif
     unsigned press=buttons&~lastButtons;
     unsigned release=lastButtons&~buttons;
@@ -277,7 +285,31 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
             ui.marker(dest,5);
         }
     }
-    drawPosts(ui,camera,player->GetTeamNumber(),w,h);
+    if (!Supply::placing) drawPosts(ui,camera,player->GetTeamNumber(),w,h);
+    else
+    {
+        using namespace Supply;
+        if (validDrop) ui.color(65,255,135);
+        else ui.color(255,70,65);
+        PblVector3 target;
+        if (terrain(camera,w,h,target))
+        {
+            Point p[4];
+            bool visible=true;
+            for(int i=0;i<4;i++)
+            {
+                const auto pos=slot(target,i,placing==2?4.f:1.6f);
+                if (!project(camera,pos,w,h,p[i])) { visible=false; continue; }
+                if (placing==1) { ui.marker(p[i],5); ui.lines.MovePen(p[i].x,p[i].y-5); ui.lines.DrawLine(p[i].x,p[i].y-12); }
+            }
+            if (visible && placing==2)
+            {
+                ui.lines.MovePen(p[0].x,p[0].y);
+                for(int i : {1,3,2,0}) ui.lines.DrawLine(p[i].x,p[i].y);
+            }
+        }
+        ui.marker(cursor,13);
+    }
     if (dragging) { ui.color(85,250,165); ui.box(anchor,cursor); }
     for (int pass=0; pass<3; ++pass)
     {

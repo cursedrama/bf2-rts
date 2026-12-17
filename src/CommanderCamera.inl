@@ -16,6 +16,9 @@ UnitController* UnitControllerPtr(Controllable*);
 namespace RedScreenShot { bool TakeScreenShot(); }
 #endif
 #include "RedEngineFL/Interface/RedBitmapElement.h"
+#include "BoundaryManager.h"
+#include "RedEngineFL/Application/RedWater.h"
+#include "CollisionManager.h"
 #include "CommanderSupply.inl"
 extern bool gAppActive;
 
@@ -157,7 +160,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     camera->SetZoom(1.0f);
 #ifdef BF2_COMMANDER_SMOKE
     interact(camera,player,mouse,keys,step);
-    if (step==460) RedScreenShot::TakeScreenShot();
+    if (step==345) RedScreenShot::TakeScreenShot();
 #else
     interact(camera,player,mouse,keys,0);
 #endif
