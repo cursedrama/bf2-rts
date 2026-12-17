@@ -30,6 +30,7 @@ namespace RedScreenShot { bool TakeScreenShot(); }
 #include "BoundaryManager.h"
 #include "RedEngineFL/Application/RedWater.h"
 #include "CollisionManager.h"
+#include "CollisionObject.h"
 #include "CommanderSupply.inl"
 extern bool gAppActive;
 

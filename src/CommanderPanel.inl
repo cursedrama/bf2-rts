@@ -83,7 +83,7 @@ static SupplyPanel* panel;
 static bool consumedClick;
 
 static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,float w,float h,
-                        unsigned press,unsigned release,int testStep)
+                        unsigned press,unsigned release,int testStep,bool overUnit)
 {
     using namespace Supply;
     int team=player->GetTeamNumber();
@@ -116,7 +116,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     {
         consumedClick=over;
         if (over && hover>=0) action|=1u<<hover;
-        if (!over && !aiming)
+        if (!over && !aiming && !overUnit)
         {
             for(int i=0;i<16;++i)
             {

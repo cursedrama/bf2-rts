@@ -74,6 +74,59 @@ static PblVector3 aimPoint(GameObject* obj)
         obj->GetMatrix()[3]+PblVector3(0,1,0):obj->GetCollisionCenter();
 }
 
+struct Pick
+{
+    GameObject* object=nullptr;
+    PblVector3 point=PblVector3(0,0,0);
+    bool surface=false;
+    int kind=0;
+};
+
+static Pick cast(const PblVector3& start,const PblVector3& end,int filter=0)
+{
+    Pick result;
+    CollisionObject* body=nullptr;
+    PblVector3 normal(0,0,0);
+    const float t=CollisionManager::RayHit(start,end,body,&normal,nullptr,0,filter,false);
+    if (!body || !(t>=0 && t<1)) return result;
+    result.point=start+(end-start)*t;
+    result.kind=body->GetCollisionType();
+    result.object=body->GetGameObject();
+    if (body->mParent && body->mParent->GetGameObject() && AIUtil::IsVehicle(body->mParent->GetGameObject()))
+        result.object=body->mParent->GetGameObject();
+    result.surface=(result.kind==COLL_TERRAIN || result.kind==COLL_STATIC) && normal.y>=.65f &&
+        !targetable(result.object);
+    if (result.surface)
+    {
+        float water;
+        if ((BoundaryManager::Instance() && BoundaryManager::Instance()->IsOutOfBounds(result.point)) ||
+            (RedWater::GetWaterHeight(result.point,water) && water>result.point.y+.25f))
+            result.surface=false;
+    }
+    return result;
+}
+
+static Pick pickAt(RedCamera* camera,Point pixel,float w,float h)
+{
+    const auto& v=camera->GetMatrix();
+    const auto dir=v[0]*((2*pixel.x/w-1)*camera->_fTanHalfFOVWidth)
+                  +v[1]*((1-2*pixel.y/h)*camera->_fTanHalfFOVHeight)-v[2];
+    return cast(v[3],v[3]+dir*600.f);
+}
+
+static PblVector3 surfaceSlot(const PblVector3& center,Point pos)
+{
+    if (!pos.x && !pos.y) return center;
+    // Keep offsets on the clicked level, contracting the formation near ledges.
+    for(float scale=1;scale>=.25f;scale*=.5f)
+    {
+        auto probe=center+PblVector3(pos.x*scale,0,pos.y*scale);
+        auto hit=cast(probe+PblVector3(0,1.5f,0),probe-PblVector3(0,1.5f,0),COLL_STATIC|COLL_TERRAIN);
+        if (hit.surface) return hit.point;
+    }
+    return center;
+}
+
 // Run once per high-level threat update. Combat must not replace the navigator.
 void Attack(UnitController* bot)
 {
@@ -199,7 +252,11 @@ bool Move(UnitController* bot)
         o->lastGoal=o->goal;
         o->repath=now+.6f;
         auto destination=o->goal;
-        if (o->focus) destination.y=Ground(destination.x,destination.z);
+        if (o->focus)
+        {
+            auto floor=cast(destination+PblVector3(0,.2f,0),destination-PblVector3(0,600,0),COLL_STATIC|COLL_TERRAIN);
+            if (floor.surface) destination=floor.point;
+        }
         if (armor ? !o->retried : (o->retried && commanderUnit))
             bot->GetLowLevel().SetNavigator_GotoDirect(destination,false,false);
         else bot->GetLowLevel().SetNavigator_Goto(destination,nullptr,false,false);
@@ -239,17 +296,13 @@ static bool issue(PblVector3 hit, int team,GameObject* target=nullptr)
         if (!o) return false;
         const auto pos=vehicles[i]?formation(true,armor++,tanks,selected.count-tanks):
                                     formation(false,foot++,tanks,selected.count-tanks);
-        o->goal=hit;
-        o->goal.x+=pos.x;
-        o->goal.z+=pos.y;
-        o->goal.y=Ground(o->goal.x,o->goal.z);
+        o->goal=target?hit:surfaceSlot(hit,pos);
 #ifdef BF2_COMMANDER_SMOKE
         if (o->active && o->focus && !target) LOG(LogRender,Inform,"C3.6 terrain override id=%u",o->id);
 #endif
         o->target=target;
         o->focus=target!=nullptr;
         o->visible=o->holding=false;
-        if (target) o->goal=hit;
         o->team=team;
         o->id=selected.ids[i];
         if (!o->active) ++activeOrders;
@@ -370,7 +423,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         if (targetable(obj) && project(camera,aimPoint(obj),w,h,p))
             enemies[count++]={obj,p,AIUtil::IsVehicle(obj)};
     }
-    struct Candidate { unsigned id; Point pixel; bool armor; };
+    struct Candidate { unsigned id; Point pixel; bool armor; GameObject* obj; };
     Candidate shown[96];
     int n=0;
     bool valid[Selection::capacity]{};
@@ -382,8 +435,8 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         const int slot=selected.find(id);
         if (slot>=0) valid[slot]=true;
         Point p;
-        if (n<96 && project(camera,unit->GetMatrix().GetTranslation()+PblVector3(0,1,0),w,h,p))
-            shown[n++]={id,p,Character::GetPtr(i)->mVehicle!=nullptr};
+        if (n<96 && project(camera,aimPoint(unit->GetGameObject()),w,h,p))
+            shown[n++]={id,p,Character::GetPtr(i)->mVehicle!=nullptr,unit->GetGameObject()};
     }
     for (int i=selected.count-1;i>=0;--i) if (!valid[i]) selected.remove(i);
 #ifdef BF2_COMMANDER_SMOKE
@@ -416,6 +469,32 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         cursor={w*.56f,h*.6f};
         buttons=2;
     }
+    if (testStep==202 || testStep==212 || testStep==222)
+    {
+        bool clicked=false;
+        for(int y=2;y<=7 && !clicked;++y) for(int x=2;x<=8;++x)
+        {
+            Point p={w*x*.1f,h*y*.1f};
+            auto sample=pickAt(camera,p,w,h);
+            if ((testStep==202 && sample.kind==COLL_STATIC && sample.surface && sample.point.y>Ground(sample.point.x,sample.point.z)+2) ||
+                (testStep==212 && sample.kind==COLL_STATIC && !sample.surface) ||
+                (testStep==222 && sample.kind==COLL_TERRAIN && sample.surface))
+            { cursor=p; buttons=2; clicked=true; break; }
+        }
+    }
+    if (testStep==410 || testStep==411)
+    {
+        for(int i=0;i<n;++i)
+        {
+            if (shown[i].armor || shown[i].pixel.y>=h-160 ||
+                pickAt(camera,shown[i].pixel,w,h).object!=shown[i].obj) continue;
+            cursor=shown[i].pixel;
+            buttons=testStep==410?1:0;
+            break;
+        }
+    }
+    if (testStep==420) { cursor={1,1}; buttons=1; }
+    if (testStep==421) cursor={w-1,h-160};
     if (testStep==465)
     {
         int crew=0;
@@ -429,22 +508,43 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     if (testStep==150 || testStep==250)
     {
         for(int i=0;i<count;++i)
-            if (enemies[i].vehicle==(testStep==250) && enemies[i].pixel.y<h-160)
+            if (enemies[i].vehicle==(testStep==250) && enemies[i].pixel.y<h-160 &&
+                pickAt(camera,enemies[i].pixel,w,h).object==enemies[i].obj)
             { cursor=enemies[i].pixel; buttons=2; break; }
     }
 #endif
     unsigned press=buttons&~lastButtons;
     unsigned release=lastButtons&~buttons;
     lastButtons=buttons;
-    if (supplyInput(camera,player,keys,w,h,press,release,testStep)) { press=release=0; dragging=false; }
+    const Pick ray=pickAt(camera,cursor,w,h);
+    GameObject* pickedObject=ray.object;
+    // A small tolerance for distant units only applies over open terrain.
+    // A second ray must actually reach the candidate before accepting it.
+    if (ray.kind==COLL_TERRAIN && !Supply::placing && (!dragging || anchor.squared(cursor)<=36))
+    {
+        float best=25.f;
+        auto snap=[&](Point pixel,GameObject* candidate)
+        {
+            const float d=pixel.squared(cursor);
+            if (d<best && pickAt(camera,pixel,w,h).object==candidate)
+            { pickedObject=candidate; best=d; }
+        };
+        for(int i=0;i<n;i++) snap(shown[i].pixel,shown[i].obj);
+        for(int i=0;i<count;i++) snap(enemies[i].pixel,enemies[i].obj);
+    }
+    auto* control=targetable(pickedObject)?pickedObject->GetControllable():nullptr;
+    const bool selectable=control && friendly(control->GetCharacter(),player)==control;
+    const bool attackable=targetable(pickedObject) &&
+        player->GetTeamPtr()->GetAffiliation(pickedObject->GetTeam())<0 &&
+        player->GetTeamPtr()->GetAffiliation(pickedObject->GetPerceivedTeam())<0;
+    if (supplyInput(camera,player,keys,w,h,press,release,testStep,targetable(pickedObject))) { press=release=0; dragging=false; }
     if (press&1) { anchor=cursor; dragging=true; }
     int nearest=-1;
-    float best=18.f*18.f;
-    for (int i=0;i<n;++i)
-    {
-        const float d=shown[i].pixel.squared(cursor);
-        if (d<best) { nearest=i; best=d; }
-    }
+    for(int i=0;i<n;i++) if (pickedObject==shown[i].obj) nearest=i;
+#ifdef BF2_COMMANDER_SMOKE
+    if (press || release) LOG(LogRender,Inform,"C3.8 ray kind=%d surface=%d direct=%u picked=%u",ray.kind,ray.surface,
+        ray.object?ray.object->GetHandleId():0,pickedObject?pickedObject->GetHandleId():0);
+#endif
     if ((release&1) && dragging)
     {
         bool shift=keys->IsKeyDown(DIK_LSHIFT)||keys->IsKeyDown(DIK_RSHIFT);
@@ -454,41 +554,38 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         if (!shift) selected.count=0;
         if (anchor.squared(cursor)>36)
         {
-            for (int i=0;i<n;i++) if (shown[i].pixel.inside(anchor,cursor)) selected.add(shown[i].id);
+            for (int i=0;i<n;i++) if (shown[i].pixel.inside(anchor,cursor) &&
+                pickAt(camera,shown[i].pixel,w,h).object==shown[i].obj) selected.add(shown[i].id);
         }
-        else if (nearest>=0) selected.add(shown[nearest].id,shift);
+        else if (selectable) selected.add(pickedObject->GetHandleId(),shift);
         LOG(LogRender, Inform, "Commander: selected %d",selected.count);
         dragging=false;
     }
     const float now=GameLoop::GetMissionTime();
     int hovered=-1;
-    float closest=1.f;
     hostiles->group.Enable(!Supply::placing);
     hostiles->lines.Begin();
+    for(int i=0;i<count;++i) if (pickedObject==enemies[i].obj) hovered=i;
     for(int i=0;i<count;++i)
     {
         const auto& e=enemies[i];
-        float radius=e.vehicle?23.f:13.f;
-        float d=e.pixel.squared(cursor)/(radius*radius);
-        if (d<closest) { hovered=i; closest=d; }
-    }
-    for(int i=0;i<count;++i)
-    {
-        const auto& e=enemies[i];
+        if (i!=hovered && pickAt(camera,e.pixel,w,h).object!=e.obj) continue;
         hostiles->color(255,i==hovered?180:65,65);
         hostiles->marker(e.pixel,(e.vehicle?14.f:5.f)+(i==hovered?5.f:0.f));
     }
     hostiles->lines.End();
     if ((press&2) && !dragging)
     {
-        PblVector3 hit;
-        if (hovered>=0)
+        if (attackable)
         {
-            auto* target=enemies[hovered].obj;
+            auto* target=pickedObject;
             rejected=!issue(aimPoint(target),player->GetTeamNumber(),target);
-            if (!rejected) Supply::notify(enemies[hovered].vehicle?"Attack vehicle":"Attack infantry");
+            if (!rejected) Supply::notify(AIUtil::IsVehicle(target)?"Attack vehicle":"Attack infantry");
         }
-        else rejected=!selected.count || !terrain(camera,w,h,hit) || !issue(hit,player->GetTeamNumber());
+        else rejected=!selected.count || !ray.surface || targetable(pickedObject) || !issue(ray.point,player->GetTeamNumber());
+#ifdef BF2_COMMANDER_SMOKE
+        LOG(LogRender,Inform,"C3.8 command rejected=%d hitY=%.1f",rejected,ray.point.y);
+#endif
         feedbackUntil=now+.45f;
     }
     auto& ui=*hud;
@@ -499,6 +596,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     for (int i=0;i<n;i++)
     {
         const auto& item=shown[i];
+        if (i!=nearest && pickAt(camera,item.pixel,w,h).object!=item.obj) continue;
         const bool picked=selected.find(item.id)>=0;
         if (picked) ui.color(80,255,110);
         else if (i==nearest) ui.color(255,234,96);
