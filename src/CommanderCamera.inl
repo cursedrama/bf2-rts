@@ -11,6 +11,8 @@
 #include "CommanderSelection.h"
 #include "UnitController.h"
 #include "UnitAgent.h"
+#include "AIUtil.h"
+#include "TeamManager.h"
 #include "CommandPostManager.h"
 #include "EntityHover.h"
 #include "LoadUtil.h"
@@ -113,6 +115,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     if (!input && allowed)
     {
         if (hud) hud->group.Enable(false);
+        if (hostiles) hostiles->group.Enable(false);
         if (panel) panel->group.Enable(false);
         dragging=false;
         lastButtons=mouse->m_uiDownButtons;

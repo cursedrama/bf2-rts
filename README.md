@@ -1,6 +1,6 @@
 # BF2 RTS · Commander camera
 
-An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C3.5 adds automatic fire during movement orders and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own game data and a separate upstream checkout.
+An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C3.6 adds explicit attack orders and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own game data and a separate upstream checkout.
 
 ## Play
 
@@ -16,6 +16,7 @@ Run **Play-Commander.bat** after building. Deploy as infantry in third person an
 | Left click / drag | Select a friendly soldier or AI-driven hover vehicle / box select up to 12 |
 | Shift + click / drag | Toggle one bot / add a group |
 | Left click empty space | Clear selection |
+| Right click a red enemy marker | Focus fire on the marked soldier or vehicle |
 | Right click terrain | Send selected bots to separate spots around the clicked point |
 | P / click a friendly diamond | Cycle and center on a friendly post / select it in place |
 | I | Preview a four-soldier formation |
@@ -37,6 +38,8 @@ The factory picks a loaded hover vehicle for your faction. Unsupported missions 
 
 The soldier stays in the match, stationary and vulnerable. Release movement keys and mouse buttons to resume soldier input. Camera height follows terrain. Buildings, tunnels and overhangs may obstruct sight. The original HUD remains. Blue squares mark eligible friendlies, yellow marks hover, green marks selection and gold lines connect selected units to their destinations. A brief red cursor indicates rejection. A green cursor confirms dispatch only. The cursor is drawn in the game and is independent of the Windows pointer.
 
+**Attack orders** use small red squares for hostile soldiers and larger ones for vehicles. The hovered marker turns orange. Red lines show the selected group's target. Units pursue moving targets and hold when they have line of sight within 25 world units for infantry or 45 for tanks. Weapon constraints still apply. Markers can appear through geometry. Each attacker checks its own line of sight before firing. A target that dies, becomes friendly or disappears releases the order. Orders also expire after 45 seconds or repeated navigation stalls. Right-click another enemy to switch targets or open ground to resume movement.
+
 Right-click movement includes automatic fire. Soldiers and tank drivers keep their destinations while engaging visible threats within weapon constraints. Newly deployed units can engage even before their first AI state starts. No extra key is required.
 
 Orders persist when you return to TPS. The native navigator handles obstacles while the order takes priority over autonomous goals. Normal decisions resume within 1.5 horizontal units for soldiers or 3.5 for vehicles, after 45 seconds, or after two stalls. Commander infantry try a direct route after one second without progress. Other bots wait four seconds. The second stall timeout is four seconds for both. Destinations use the heightfield. Roads under structures, rooftops, bridges and indoor levels can produce unreachable points. Selection uses projected positions and can include units behind geometry. Empty vehicles, passenger seats, the human player, enemies, remote units and dead soldiers are excluded. Current caps are 96 visible markers, 12 selected bots and 32 outstanding orders.
@@ -57,19 +60,21 @@ Set-Location ../bf2-rts
 node apply.mjs
 if ($LASTEXITCODE) { throw 'Integration failed' }
 Set-Location ../OpenSWBF2
-MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC35 /p:SWBF2_NOSTAGE=true @flags
+MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC36 /p:SWBF2_NOSTAGE=true @flags
 if ($LASTEXITCODE) { throw 'Commander build failed' }
 Set-Location ../bf2-rts
 .\Play-Commander.bat
 ~~~
 
-The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC35.exe beside the baseline. Neither executable belongs in the retail folder.
+The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC36.exe beside the baseline. Neither executable belongs in the retail folder.
 
 ## Architecture and checks
 
 CameraManager calls the extension after native camera setup for view zero. The chase camera keeps tracking the soldier. The extension overrides the rendered transform and uses a downward pitch of 0.96 radians. PlayerController routes the active soldier through the engine's clear-controls path. Network play, multiple local players, driving as the local player, scopes and remote control are excluded.
 
 Run **test.cmd** from a Visual Studio developer shell in this folder. It checks ten toggle cycles, held keys, deployment loss, pan, rotation, tilt, zoom limits, selection, group spacing, duplicate requests, expiry, team changes, cancellation and roster capacity.
+
+C3.6 scripted checks confirmed that a tank and four soldiers fired on the designated Geonosis soldier and released the order on target loss. A second run replaced all five attack orders with terrain movement. Two soldiers stopped short. On Kashyyyk the surviving group switched from infantry to a hostile vehicle and fired on that vehicle.
 
 The C3.5 smoke test monitors weapon fire timestamps during a mixed movement order near enemies. Geonosis recorded 58 infantry and six tank firing events, with one soldier stalled 7.98 units short. Kashyyyk recorded 20 infantry and two tank firing events and all five units reached their arrival tolerances. Both runs finished at frame 601.
 
@@ -83,6 +88,6 @@ The C3.1 scripted Kashyyyk run rejected a blocked vehicle site, cancelled placem
 
 The C3 scripted Kashyyyk check requested infantry on turn 326 and a vehicle on 328. The vehicle appeared on 329, four soldiers arrived by 351 and squad selection succeeded on 456. The run finished at frame 601.
 
-For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c35-play.log for Commander transitions.
+For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c36-play.log for Commander transitions.
 
 Manual checks include repeated F6 toggles while bots fight, holding fire during a transition, pausing, dying, respawning and exiting the match. No game binaries, retail data, logs or upstream checkout are distributed here.

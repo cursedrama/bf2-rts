@@ -7,6 +7,10 @@ struct Order
     PblVector3 goal;
     float deadline=0, lastProgress=0, best=0;
     bool retried=false;
+    PblHandle<GameObject> target;
+    bool focus=false, visible=false, holding=false;
+    float repath=0;
+    PblVector3 lastGoal;
 #ifdef BF2_COMMANDER_SMOKE
     float lastShot=0;
 #endif
@@ -47,9 +51,53 @@ static Order* lookup(unsigned id)
     return nullptr;
 }
 
+static bool hostile(GameObject* obj,GameObject* observer)
+{
+    if (!obj || !obj->IsAlive() || !observer->IsMyEnemy(obj)) return false;
+    if (obj->IsRtti(EntitySoldier::rttiHashEntitySoldier))
+    {
+        auto* unit=obj->GetControllable();
+        auto* c=unit?unit->GetCharacter():nullptr;
+        return c && !c->mVehicle && !c->mRemote && c->mUnit==unit;
+    }
+    return AIUtil::IsVehicle(obj);
+}
+
+static PblVector3 aimPoint(GameObject* obj)
+{
+    return obj->IsRtti(EntitySoldier::rttiHashEntitySoldier)?
+        obj->GetMatrix()[3]+PblVector3(0,1,0):obj->GetCollisionCenter();
+}
+
 // Run once per high-level threat update. Combat must not replace the navigator.
 void Attack(UnitController* bot)
 {
+    auto* order=lookup(identity(bot->GetMe()));
+    if (order && order->focus)
+    {
+        auto& low=bot->GetLowLevel();
+        GameObject* target=order->target;
+        PblVector3 point;
+        order->visible=hostile(target,bot->GetMe()->GetGameObject()) &&
+                       AIUtil::CanSee(bot->GetMe(),target,&point);
+        if (!order->visible)
+        {
+            low.SetFireRequest(false,false);
+            low.SetTarget(nullptr);
+            low.SetHeadingDefault();
+            return;
+        }
+        if (bot->mAgent)
+        {
+            auto& attack=bot->mAgent->mAttackHelper;
+            attack.SetVisibleTarget(target);
+            attack.SelectBestWeapon();
+        }
+        low.SetTarget(target);
+        low.SetHeading(target);
+        low.SetFireRequest(false,true);
+        return;
+    }
     if (bot->mAgent)
     {
         bot->mAgent->mAttackHelper.Update();
@@ -77,6 +125,9 @@ bool Move(UnitController* bot)
     auto* o=lookup(identity(unit));
     if (!o) return false;
     auto* player=NetGame::GetLocalPlayer(0);
+    GameObject* target=o->target;
+    const bool lost=o->focus && !hostile(target,unit->GetGameObject());
+    if (o->focus && !lost) o->goal=aimPoint(target);
     const PblVector3 delta=o->goal-unit->GetMatrix().GetTranslation();
     const float d2=delta.x*delta.x+delta.z*delta.z;
     const float now=GameLoop::GetMissionTime();
@@ -88,11 +139,22 @@ bool Move(UnitController* bot)
     }
     const bool armor=unit->GetGameObject()->IsRtti(EntityHover::rttiHashEntityHover);
     const bool commanderUnit=Extra(unit->GetCharacter());
-    const bool stalled=now-o->lastProgress>(commanderUnit && !o->retried ? 1.f : 4.f);
+    const float range=armor?45.f:25.f;
+    const bool hold=o->focus && !lost && o->visible && distance<range+(o->holding?5.f:0.f);
+    if (o->focus && !lost && hold!=o->holding)
+    {
+        o->holding=hold;
+        o->pending=!hold;
+        o->retried=false;
+        o->lastProgress=now;
+        if (hold) bot->GetLowLevel().SetNavigator_Stationary();
+    }
+    const bool stalled=!hold &&now-o->lastProgress>(commanderUnit && !o->retried ? 1.f : 4.f);
     if (friendly(unit->GetCharacter(),player)!=unit || player->GetTeamNumber()!=o->team ||
-        now>=o->deadline || d2<=(armor?12.25f:2.25f) || (stalled && o->retried))
+        lost || now>=o->deadline || (!o->focus && d2<=(armor?12.25f:2.25f)) || (stalled && o->retried))
     {
         LOG(LogRender, Inform, "Commander: order ended id=%u remaining=%.2f", o->id, sqrtf(d2));
+        if (o->focus) LOG(LogRender,Inform,"C3.6 end id=%u lost=%d",o->id,lost);
         o->active=false;
         --activeOrders;
         bot->GetLowLevel().SetFireRequest(false,false);
@@ -108,10 +170,17 @@ bool Move(UnitController* bot)
     if (weapon && weapon->mLastFireTime>o->lastShot)
     {
         o->lastShot=weapon->mLastFireTime;
+        if (o->focus && bot->GetLowLevel().GetTarget()==target)
+            LOG(LogRender,Inform,"C3.6 shot id=%u target=%u",o->id,target->GetHandleId());
         LOG(LogRender,Inform,"C3.5 shot %s id=%u remaining=%.2f",armor?"tank":"soldier",o->id,distance);
     }
     if (NetGame::GetTurnNumber()%30==0) LOG(LogRender, Inform, "Commander: progress id=%u distance=%.2f",o->id,sqrtf(d2));
 #endif
+    if (o->focus && !hold && !o->pending && now>=o->repath)
+    {
+        const auto drift=o->lastGoal-o->goal;
+        if (drift.x*drift.x+drift.z*drift.z>16.f) o->pending=true;
+    }
     if (stalled)
     {
         o->retried=true;
@@ -122,16 +191,20 @@ bool Move(UnitController* bot)
     if (armor) bot->GetLowLevel().mExitVehicle=false;
     if (o->pending)
     {
+        o->lastGoal=o->goal;
+        o->repath=now+.6f;
+        auto destination=o->goal;
+        if (o->focus) destination.y=Ground(destination.x,destination.z);
         if (armor ? !o->retried : (o->retried && commanderUnit))
-            bot->GetLowLevel().SetNavigator_GotoDirect(o->goal,false,false);
-        else bot->GetLowLevel().SetNavigator_Goto(o->goal,nullptr,false,false);
+            bot->GetLowLevel().SetNavigator_GotoDirect(destination,false,false);
+        else bot->GetLowLevel().SetNavigator_Goto(destination,nullptr,false,false);
         o->pending=false;
         LOG(LogRender, Inform, "Commander: path id=%u distance=%.2f",o->id,sqrtf(d2));
     }
     return true;
 }
 
-static bool issue(PblVector3 hit, int team)
+static bool issue(PblVector3 hit, int team,GameObject* target=nullptr)
 {
     const float now=GameLoop::GetMissionTime();
     int available=0;
@@ -165,6 +238,13 @@ static bool issue(PblVector3 hit, int team)
         o->goal.x+=pos.x;
         o->goal.z+=pos.y;
         o->goal.y=Ground(o->goal.x,o->goal.z);
+#ifdef BF2_COMMANDER_SMOKE
+        if (o->active && o->focus && !target) LOG(LogRender,Inform,"C3.6 terrain override id=%u",o->id);
+#endif
+        o->target=target;
+        o->focus=target!=nullptr;
+        o->visible=o->holding=false;
+        if (target) o->goal=hit;
         o->team=team;
         o->id=selected.ids[i];
         if (!o->active) ++activeOrders;
@@ -175,7 +255,8 @@ static bool issue(PblVector3 hit, int team)
         o->deadline=now+45;
         o->retried=false;
     }
-    LOG(LogRender, Inform, "Commander: move %d to %.1f %.1f",selected.count,hit.x,hit.z);
+    if (target) LOG(LogRender,Inform,"C3.6 attack count=%d target=%u vehicle=%d",selected.count,target->GetHandleId(),AIUtil::IsVehicle(target));
+    else LOG(LogRender, Inform, "Commander: move %d to %.1f %.1f",selected.count,hit.x,hit.z);
     return true;
 }
 
@@ -212,7 +293,7 @@ struct Overlay
         box({p.x-radius,p.y-radius},{p.x+radius,p.y+radius});
     }
 };
-static Overlay* hud;
+static Overlay *hud,*hostiles;
 
 
 
@@ -247,6 +328,7 @@ static void closeOverlay()
 {
     Supply::placing=0; Supply::autoSelect=false;
     delete panel; panel=nullptr; consumedClick=false;
+    delete hostiles; hostiles=nullptr;
     delete hud;
     hud=nullptr;
     dragging=false;
@@ -261,6 +343,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     unsigned buttons=mouse->m_uiDownButtons & 7;
     if (!hud)
     {
+        hostiles=new Overlay;
         hud=new Overlay;
         cursor={w/2,h/2};
         lastButtons=buttons;
@@ -269,6 +352,18 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     {
         cursor.x=Clamp(cursor.x+mouse->m_dX,0.f,w-1);
         cursor.y=Clamp(cursor.y+mouse->m_dY,0.f,h-1);
+    }
+    struct Enemy { GameObject* obj; Point pixel; bool vehicle; };
+    Enemy enemies[96];
+    int count=0;
+    GameObject* objects[600];
+    const int found=TeamManager::sGetObjectsInRange(camera->GetMatrix()[3],600.f,objects,600,player->GetTeamPtr(),1,nullptr);
+    for(int i=0;i<found && count<96;++i)
+    {
+        auto* obj=objects[i];
+        Point p;
+        if (hostile(obj,player->mUnit->GetGameObject()) && project(camera,aimPoint(obj),w,h,p))
+            enemies[count++]={obj,p,AIUtil::IsVehicle(obj)};
     }
     struct Candidate { unsigned id; Point pixel; bool armor; };
     Candidate shown[96];
@@ -311,6 +406,11 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         for (int i=0;i<n;++i) if (shown[i].armor && (GameObject*)fleet[0] &&
             shown[i].id==fleet[0]->GetHandleId())
         { cursor=shown[i].pixel; buttons=testStep==142?1:0; }
+    if (testStep==270 && !_stricmp(GameLoop::mMissionScript,"geo1c_con"))
+    {
+        cursor={w*.56f,h*.6f};
+        buttons=2;
+    }
     if (testStep==465)
     {
         int crew=0;
@@ -321,7 +421,12 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         }
         LOG(LogRender,Inform,"C3.4 crewed=%d available infantry=%d",crew,available(player->GetTeamNumber()));
     }
-    if (testStep==150) { cursor={w*.56f,h*.6f}; buttons=2; }
+    if (testStep==150 || testStep==250)
+    {
+        for(int i=0;i<count;++i)
+            if (enemies[i].vehicle==(testStep==250) && enemies[i].pixel.y<h-160)
+            { cursor=enemies[i].pixel; buttons=2; break; }
+    }
 #endif
     unsigned press=buttons&~lastButtons;
     unsigned release=lastButtons&~buttons;
@@ -351,10 +456,34 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         dragging=false;
     }
     const float now=GameLoop::GetMissionTime();
+    int hovered=-1;
+    float closest=1.f;
+    hostiles->group.Enable(!Supply::placing);
+    hostiles->lines.Begin();
+    for(int i=0;i<count;++i)
+    {
+        const auto& e=enemies[i];
+        float radius=e.vehicle?23.f:13.f;
+        float d=e.pixel.squared(cursor)/(radius*radius);
+        if (d<closest) { hovered=i; closest=d; }
+    }
+    for(int i=0;i<count;++i)
+    {
+        const auto& e=enemies[i];
+        hostiles->color(255,i==hovered?180:65,65);
+        hostiles->marker(e.pixel,(e.vehicle?14.f:5.f)+(i==hovered?5.f:0.f));
+    }
+    hostiles->lines.End();
     if ((press&2) && !dragging)
     {
         PblVector3 hit;
-        rejected=!selected.count || !terrain(camera,w,h,hit) || !issue(hit,player->GetTeamNumber());
+        if (hovered>=0)
+        {
+            auto* target=enemies[hovered].obj;
+            rejected=!issue(aimPoint(target),player->GetTeamNumber(),target);
+            if (!rejected) Supply::notify(enemies[hovered].vehicle?"Attack vehicle":"Attack infantry");
+        }
+        else rejected=!selected.count || !terrain(camera,w,h,hit) || !issue(hit,player->GetTeamNumber());
         feedbackUntil=now+.45f;
     }
     auto& ui=*hud;
@@ -375,7 +504,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         Point dest;
         if (o && project(camera,o->goal,w,h,dest))
         {
-            ui.color(255,202,60);
+            if (o->focus) ui.color(255,65,65); else ui.color(255,202,60);
             ui.lines.MovePen(item.pixel.x,item.pixel.y);
             ui.lines.DrawLine(dest.x,dest.y);
             ui.marker(dest,5);
