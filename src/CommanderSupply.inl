@@ -3,7 +3,52 @@
 namespace Commander
 {
 static float Ground(float,float);
-void CountSpawn(Character*,int);
+// The engine stores characters and statistics in parallel, fixed-size arrays.
+static int firstExtra=600, endExtra=600;
+int Capacity(int count)
+{
+    return NetGame::IsEnabled()?count:count+extraCapacity(count,rosterLimit);
+}
+void StartRoster()
+{
+    firstExtra=Character::sCharacterLimit;
+    endExtra=Character::sCharacterCount;
+    if (NetGame::IsEnabled()) endExtra=firstExtra;
+    if (endExtra>firstExtra+rosterLimit) endExtra=firstExtra+rosterLimit;
+    LOG(LogRender,Inform,"C3.2 roster native=%d slots=%d",firstExtra,endExtra-firstExtra);
+}
+bool Extra(Character* c)
+{
+    if (!c || firstExtra>=endExtra) return false;
+    int i=Character::GetIndex(c);
+    return i>=firstExtra && i<endExtra;
+}
+int ActiveExtras(int team)
+{
+    int count=0;
+    for(int i=firstExtra;i<Character::sCharacterLimit && i<endExtra;++i)
+    {
+        auto* c=Character::GetPtr(i);
+        if (c->mUnit && c->GetTeamNumber()==team) ++count;
+    }
+    return count;
+}
+static bool reusable(Character* c,int team)
+{
+    return c->GetTeamNumber()==team && !c->mUnit && !c->mRemote && !c->mVehicle && !c->IsPlayer();
+}
+static int available(int team)
+{
+    if (team<1 || team>2) return 0;
+    auto* t=Team::GetPtr(team);
+    if (!t || !t->GetClassPtr(0)) return 0;
+    int n=endExtra-Character::sCharacterLimit;
+    if (n<0) n=0;
+    if (n>t->GetMemberLimit()-t->mMemberCount) n=t->GetMemberLimit()-t->mMemberCount;
+    for(int i=firstExtra;i<Character::sCharacterLimit && i<endExtra;++i)
+        if (reusable(Character::GetPtr(i),team)) ++n;
+    return n;
+}
 namespace Supply
 {
 static Request infantry, vehicle;
@@ -44,7 +89,7 @@ static bool allowedDrop(PblVector3 p,bool armor)
 static int chosen=-1;
 static unsigned recruits[4];
 static int received;
-static bool troopsReleased;
+
 static float retryAt;
 static bool padReleased[16];
 static const char* message="";
@@ -66,7 +111,7 @@ static void notify(const char* text)
 
 static void reset()
 {
-    placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0; troopsReleased=false;
+    placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0;
     for (bool& b:padReleased) b=false;
     heldKeys=0; until=0;
 }
@@ -117,55 +162,95 @@ static int pads(CommandPost* cp,int team,VehicleSpawn** first=nullptr,int* free=
 
 static void request(bool armor,int team)
 {
-    auto* cp=post(chosen,team);
-    if (!cp) { notify("Select a friendly post"); return; }
-    Request& q=armor?vehicle:infantry;
-    if (armor && !pads(cp,team)) { notify("No vehicle pad here"); return; }
-    if (!q.begin(chosen,cp->GetGameObject()->GetHandleId(),team,armor?1:4,GameLoop::GetMissionTime()))
-    { notify("Already queued"); return; }
-    if (!armor) { squadDrop=preview; received=0; troopsReleased=true; }
-    else { armorDrop=preview; retryAt=0; }
+    if (!armor)
+    {
+        if (available(team)<4) { placing=0; notify("Need 4 free RTS slots"); return; }
+        if (infantry.pending()) return;
+        infantry.team=team;
+        infantry.remaining=4;
+        infantry.deadline=GameLoop::GetMissionTime()+5;
+        squadDrop=preview;
+        received=0;
+    }
+    else
+    {
+        auto* cp=post(chosen,team);
+        if (!cp || !pads(cp,team)) { notify("No vehicle pad here"); return; }
+        if (!vehicle.begin(chosen,cp->GetGameObject()->GetHandleId(),team,1,GameLoop::GetMissionTime()))
+        { notify("Already queued"); return; }
+        armorDrop=preview;
+        retryAt=0;
+    }
     placing=0;
     notify(armor?"Vehicle requested":"Squad requested");
     LOG(LogRender,Inform,"Sandbox target %.1f %.1f %.1f",preview.x,preview.y,preview.z);
-    LOG(LogRender,Inform,"C3: requested %d at post %d team %d",q.remaining,chosen,team);
 }
 }
 
-// Called only after native respawn, class, team, ticket and bot limit checks.
-bool RouteSpawn(Character* who,int alive,int cap)
+// Spawn on a simulation turn. Never modify the roster from a render callback.
+void Deploy()
 {
     using namespace Supply;
-    if (NetGame::IsEnabled() || who->IsPlayer() || who->mHeroFlag || !who->mClassPtr ||
-        who->GetTeamNumber()!=localTeam() || !who->GetTeamNumber()) return false;
-    if (auto* cp=validateQueue(infantry))
+#ifdef BF2_COMMANDER_SMOKE
+    if (NetGame::GetTurnNumber()==430 && ActiveExtras(1)==rosterLimit)
     {
-        auto target=slot(squadDrop,received,1.6f);
-        if (!clearSite(target,.8f)) return true;
-        who->SelectPost(cp);
-        PblMatrix transform=cp->GetMatrix();
-        transform.SetTranslation(target+PblVector3(0,.2f,0));
-        who->Spawn(transform);
-        CountSpawn(who,infantry.post);
-        return true;
+        for(int i=0;i<4;++i)
+        {
+            auto* c=Character::GetPtr(firstExtra+8+i);
+            if (c && c->mUnit) c->mUnit->GetGameObject()->SetCurHealth(0,true,nullptr);
+        }
     }
-    return reserves() && reserveTroops(alive,cap,GameLoop::GetMissionTime(),troopsReleased);
-}
-
-void CountSpawn(Character* who,int postIndex)
-{
-    using namespace Supply;
-    if (!infantry.pending() || who->IsPlayer() || who->mHeroFlag || !who->mUnit ||
-        who->GetTeamNumber()!=infantry.team || postIndex!=infantry.post || !validateQueue(infantry)) return;
-    auto* unit=who->mUnit;
-    if (!unit->GetEntity()->IsRtti(EntitySoldier::rttiHashEntitySoldier)) return;
-    const auto id=unit->GetGameObject()->GetHandleId();
-    recruits[received++]=id;
-    infantry.delivered();
-    LOG(LogRender,Inform,"C3: soldier %u at post %d, %d remaining",id,postIndex,infantry.remaining);
-    const auto pos=unit->GetMatrix()[3];
-    LOG(LogRender,Inform,"Sandbox soldier %.1f %.1f %.1f",pos.x,pos.y,pos.z);
-    if (!infantry.pending()) { autoSelect=true; notify("Squad deployed"); }
+#endif
+    if (!infantry.pending()) return;
+    const int team=infantry.team;
+    if (team!=localTeam() || GameLoop::IsGameOver() || GameLoop::GetMissionTime()>=infantry.deadline)
+    {
+        infantry.cancel();
+        notify("Squad request expired");
+        return;
+    }
+    auto* t=Team::GetPtr(team);
+    if (!t || !t->mbAllowAISpawn || available(team)<infantry.remaining) return;
+    while (infantry.pending())
+    {
+        const auto target=slot(squadDrop,received,1.6f);
+        if (!clearSite(target,.8f) || EntitySoldier::sMemoryPool.IsFull()) return;
+        Character* c=nullptr;
+        for(int i=firstExtra;i<Character::sCharacterLimit && i<endExtra;++i)
+        {
+            auto* candidate=Character::GetPtr(i);
+            if (reusable(candidate,team)) { c=candidate; break; }
+        }
+        if (!c)
+        {
+            const int index=Character::sCharacterLimit;
+            if (index>=endExtra || index>=Character::sCharacterCount) return;
+            unsigned short name[64]={};
+            t->GenerateRandomName(name,team);
+            t->CreateCharacter(name,-1);
+            c=Character::GetPtr(index);
+            if (!c) return;
+            c->mTeamPtr=t;
+        }
+        c->mDelayTimer=0;
+        c->mOutOfBoundsTimer=-1;
+        c->mTakeoverFirstTime=false;
+        c->mCarriedFlagPtr=nullptr;
+        c->mCPHold=nullptr;
+        c->SelectClass(0);
+        AI::AIGoalManager::Instance()->ReassignIfNeeded(c);
+        PblMatrix transform;
+        transform.SetRotateY(0);
+        transform.SetTranslation(target+PblVector3(0,.2f,0));
+        c->Spawn(transform);
+        if (!c->mUnit) return;
+        recruits[received++]=c->mUnit->GetGameObject()->GetHandleId();
+        infantry.delivered();
+        LOG(LogRender,Inform,"C3.2 character=%d nativeAlive=%d extraAlive=%d free=%d",Character::GetIndex(c),
+            t->GetMemberActive()-ActiveExtras(team),ActiveExtras(team),available(team));
+    }
+    autoSelect=true;
+    notify("Squad deployed");
 }
 
 // Called on BF2's normal vehicle turn, only for spawners below their live cap.

@@ -21,8 +21,11 @@ struct Request
     void cancel() { remaining=0; }
 };
 
-inline bool reserveTroops(int active,int capacity,float time,bool released)
+constexpr int rosterLimit=12;
+inline int extraCapacity(int nativeCount,int memberRoom)
 {
-    return !released && time<90 && capacity>=12 && active>=capacity-4;
+    int room=600-nativeCount;
+    if (room>memberRoom) room=memberRoom;
+    return room<4?0:room>=rosterLimit?rosterLimit:room-room%4;
 }
 }

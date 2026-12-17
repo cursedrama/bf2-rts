@@ -16,6 +16,8 @@ UnitController* UnitControllerPtr(Controllable*);
 namespace RedScreenShot { bool TakeScreenShot(); }
 #endif
 #include "RedEngineFL/Interface/RedBitmapElement.h"
+#include "Team.h"
+#include "AIGoalManager.h"
 #include "BoundaryManager.h"
 #include "RedEngineFL/Application/RedWater.h"
 #include "CollisionManager.h"
@@ -63,7 +65,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
         Reset();
         return;
     }
-    if (Supply::infantry.pending()) Supply::validateQueue(Supply::infantry);
+
     if (Supply::vehicle.pending()) Supply::validateQueue(Supply::vehicle);
     RedKeyboard* keys = RedInputManager::GetKeyboard(0);
     RedMouse* mouse = RedInputManager::GetMouse(0);

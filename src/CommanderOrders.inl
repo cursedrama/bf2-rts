@@ -54,7 +54,8 @@ bool Move(UnitController* bot)
         o->best=distance;
         o->lastProgress=now;
     }
-    const bool stalled=now-o->lastProgress>4.f;
+    const bool commanderUnit=Extra(unit->GetCharacter());
+    const bool stalled=now-o->lastProgress>(commanderUnit && !o->retried ? 1.f : 4.f);
     if (friendly(unit->GetCharacter(),player)!=unit || player->GetTeamNumber()!=o->team ||
         now>=o->deadline || d2<=2.25f || (stalled && o->retried))
     {
@@ -76,7 +77,9 @@ bool Move(UnitController* bot)
     }
     if (o->pending)
     {
-        bot->GetLowLevel().SetNavigator_Goto(o->goal,nullptr,false,false);
+        if (o->retried && commanderUnit)
+            bot->GetLowLevel().SetNavigator_GotoDirect(o->goal,false,false);
+        else bot->GetLowLevel().SetNavigator_Goto(o->goal,nullptr,false,false);
         o->pending=false;
         LOG(LogRender, Inform, "Commander: path id=%u distance=%.2f",o->id,sqrtf(d2));
     }
@@ -223,6 +226,11 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     for (int i=selected.count-1;i>=0;--i) if (!valid[i]) selected.remove(i);
 #ifdef BF2_COMMANDER_SMOKE
     buttons=0;
+    if (testStep==332) { cursor={w*.49f,h*.39f}; buttons=2; }
+    if (testStep==360 || testStep==390 || testStep==420 || testStep==470) { cursor={w/2-120,h-108}; buttons=1; }
+    if (testStep==362) { cursor={w*.32f,h*.32f}; buttons=1; }
+    if (testStep==392) { cursor={w*.64f,h*.64f}; buttons=1; }
+    if (testStep==472) { cursor={w*.63f,h*.28f}; buttons=1; }
     if (testStep==300) { cursor={w/2+24,h-108}; buttons=1; }
     if (testStep==302) { cursor={w*.62f,h*.48f}; buttons=1; }
     if (testStep==304) buttons=2;
