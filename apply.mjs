@@ -11,7 +11,7 @@ const revision='896dd36baaec71a6abbad7a366e8f38aeae9e6a0';
 if(git('rev-parse','HEAD').trim()!==revision)throw Error('Expected OpenSWBF2 '+revision);
 const dir='src/Battlefront2/Source/';
 const normalize=s=>s.replaceAll('\r\n','\n');
-const previous=new Set(["d855e0d70eb422a93bfbe0c2a9659d031df5a80f86fa41d8c3f7a9d1a8929c41","a58c0eaf2c09a2e5f938b4daf53da7539d789d01ef719472740efc64db965ea8","458ee44857d4d12b993c33e37ba6cf37a36d5ba17eef6718fe6aa8d7badff0a9","53ed8f079daf744899324dee286261b2341d67b4310f233e6bdcc5ff807d78fb","e4f624319c456df3d0f06da65d652af8a4c3c96659a8a3a5376ea2615449f2d8","bdc97fb08fc12dbf5d908515b32ec5ccbdea8e263cb3bb0fddd35cd475390f76","8a19c6793546813c079f36f5ad8c894e2be689b341a413b1de29538187285a33","2287caf97a5046c15e4fc1f3089352056be1aac2517c451401dd9a1ebb5a98d1","5d35c7828c376a8c60660a45a4de112da4f8edc3001680a84ded2dbbeb7e6cd6","0d88cda741ed8b03fdcc9f76a3f466267f6803aea4243fbd74b1561d7d1daea2","d9c5ef1ab9f6dddae881e3cf3bb4ee6ddceaa041852e4264ba2fee19e976f7c7","c520acd0ec56b3c419144de8c7969e75729dbd1b15b4e166038587bd1b5dd9ca","ba8f51b50c66b190c4fda3c882e0eca9b1ad402017b2b7c551f3a5160a05d963"]);
+const previous=new Set(["742383c9cb6010a4dec309966aba1bb62dc87cf4c3590a97ae52f8471cd2135d","2fe51ae8a5f0a0db4142977161d53621ef7ebda5ff8a02596d00e68f574df637","6d09b29d6ebcdd702632f253bbc6b5eb506945460827847b2d74d07c8dfc08fc","654ee695490c27ac7412daa461b905185f6f5556a2867634fea45e0f7dc5bb80","ad5ed4ddb1763a1080b3cb65ad7340c05ee895bc7aa6e47a9c935dfd885e264d","d855e0d70eb422a93bfbe0c2a9659d031df5a80f86fa41d8c3f7a9d1a8929c41","a58c0eaf2c09a2e5f938b4daf53da7539d789d01ef719472740efc64db965ea8","458ee44857d4d12b993c33e37ba6cf37a36d5ba17eef6718fe6aa8d7badff0a9","53ed8f079daf744899324dee286261b2341d67b4310f233e6bdcc5ff807d78fb","e4f624319c456df3d0f06da65d652af8a4c3c96659a8a3a5376ea2615449f2d8","bdc97fb08fc12dbf5d908515b32ec5ccbdea8e263cb3bb0fddd35cd475390f76","8a19c6793546813c079f36f5ad8c894e2be689b341a413b1de29538187285a33","2287caf97a5046c15e4fc1f3089352056be1aac2517c451401dd9a1ebb5a98d1","5d35c7828c376a8c60660a45a4de112da4f8edc3001680a84ded2dbbeb7e6cd6","0d88cda741ed8b03fdcc9f76a3f466267f6803aea4243fbd74b1561d7d1daea2","d9c5ef1ab9f6dddae881e3cf3bb4ee6ddceaa041852e4264ba2fee19e976f7c7","c520acd0ec56b3c419144de8c7969e75729dbd1b15b4e166038587bd1b5dd9ca","ba8f51b50c66b190c4fda3c882e0eca9b1ad402017b2b7c551f3a5160a05d963"]);
 const writes=[];
 for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cpp','Character.cpp','SpawnManager.cpp','VehicleSpawn.cpp']){
   const path=join(cwd,dir,file);
@@ -23,7 +23,8 @@ for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cp
       .replace('        mCurGameCamera[mUpdatedCameraId]->SetupIconVisibility(mUpdatedCameraId);',
         '$&\n        if (mUpdatedCameraId == 0)\n            Commander::Update(mRedCamera[0], fDeltaTime, IsChaseMode(0), bScope);')
     : file==='SpawnManager.cpp'
-    ? original.replace('int SpawnManager::GetTotalCharacterCount()', 'namespace Commander { int Capacity(int); void StartRoster(); void Deploy(); }\n\n$&')
+    ? original.replace('int SpawnManager::GetTotalCharacterCount()', 'namespace Commander { void VehiclePools(); int Capacity(int); void StartRoster(); void Deploy(); }\n\n$&')
+      .replace('void SpawnManager::SetupSoldierMemoryPool()\n{','$&\n    Commander::VehiclePools();')
       .replace('    return iCount;\n}\n\n// FUNCTION: SWBF2 0x0064e4c0','    return Commander::Capacity(iCount);\n}\n\n// FUNCTION: SWBF2 0x0064e4c0')
       .replace('\n}\n\n// FUNCTION: SWBF2 0x0064ea40','\n    Commander::StartRoster();$&')
       .replace('bool SpawnManager::Update(float fDeltaTime)\n{','$&\n    Commander::Deploy();')
@@ -32,9 +33,7 @@ for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cp
       .replace('bool Character::Update(float fDeltaTime)\n{','$&\n    if (!mUnit && Commander::Extra(this)) return true;')
       .replace('mTeamPtr->mCurReinforcements <= mTeamPtr->GetMemberActive()', '$& - Commander::ActiveExtras(mTeamNumber)')
       .replace('Character* pMember = pTeam->GetMemberPtr(i);\n        if (pMember)', 'Character* pMember = pTeam->GetMemberPtr(i);\n        if (pMember && !Commander::Extra(pMember))')
-    : file==='VehicleSpawn.cpp'
-    ? original.replace('bool VehicleSpawn::Update(float fDeltaTime)', 'namespace Commander { bool ServicePad(VehicleSpawn*,float); }\n\n$&')
-      .replace('        UpdateSpawn(fDeltaTime);','        if (!Commander::ServicePad(this,fDeltaTime)) UpdateSpawn(fDeltaTime);')
+    : file==='VehicleSpawn.cpp' ? original // Restore the native pad implementation on upgrade.
     : file==='UnitController.cpp'
     ? original.replace('void UnitController::UpdateHighLevel()', 'namespace Commander { bool Move(UnitController* bot); }\n\n$&')
       .replace('    mLowLevelUpdateSkipDt = dt + mLowLevelUpdateSkipDt;', '    Commander::Move(this);\n    mLowLevelUpdateSkipDt = dt + mLowLevelUpdateSkipDt;')
@@ -43,14 +42,15 @@ for(const file of ['CameraManager.cpp','PlayerController.cpp','UnitController.cp
       .replace('if (((1 << iJoystick) & PlayerController::sEnabled) == 0)',
         'if (((1 << iJoystick) & PlayerController::sEnabled) == 0 || Commander::Blocks(mOwner))');
   if(normalize(current)===source)continue;
-  const upgrade=file==='Character.cpp' && createHash('sha256').update(normalize(current),'latin1').digest('hex')==='76e636b1f3e86b6fe22a9f97be678f0026d5d53a342de85fc5f7d71fd72da3f2';
+  const legacy={"SpawnManager.cpp":"4826d262de73ed179e855bd0b9b06f17c28da1caff62ae542197ce7ff8f0331b","VehicleSpawn.cpp":"381349a5cb05b2737c273d37d71254d3d8b5e0c27f33b1174782b190279b845f"};
+  const upgrade=legacy[file]===createHash('sha256').update(normalize(current),'latin1').digest('hex') || file==='Character.cpp' && createHash('sha256').update(normalize(current),'latin1').digest('hex')==='76e636b1f3e86b6fe22a9f97be678f0026d5d53a342de85fc5f7d71fd72da3f2';
   if(!upgrade && normalize(current)!==original)throw Error('Unexpected local changes in '+path);
   const raw=upgrade?original:current;
   const lines=raw.split('\n');
   let i=0;
   const updated=source.split('\n').map(line=>{
     if(i<lines.length && lines[i].replace(/\r$/,'')===line)return lines[i++];
-    if(line.includes('Commander::Capacity(')||line.includes('Commander::ActiveExtras(')||line.includes('!Commander::Extra(pMember)')||line.includes('Commander::Blocks(mOwner)')||line.includes('!Commander::Move(this)')||line.includes('!Commander::ServicePad('))i++;
+    if(line.includes('Commander::Capacity(')||line.includes('Commander::ActiveExtras(')||line.includes('!Commander::Extra(pMember)')||line.includes('Commander::Blocks(mOwner)')||line.includes('!Commander::Move(this)'))i++;
     return line+(lines[i]?.endsWith('\r')?'\r':'');
   }).join('\n');
   if(normalize(updated)!==source)throw Error('Integration failed');

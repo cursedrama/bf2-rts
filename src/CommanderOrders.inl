@@ -226,18 +226,26 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     for (int i=selected.count-1;i>=0;--i) if (!valid[i]) selected.remove(i);
 #ifdef BF2_COMMANDER_SMOKE
     buttons=0;
-    if (testStep==332) { cursor={w*.49f,h*.39f}; buttons=2; }
-    if (testStep==360 || testStep==390 || testStep==420 || testStep==470) { cursor={w/2-120,h-108}; buttons=1; }
-    if (testStep==362) { cursor={w*.32f,h*.32f}; buttons=1; }
-    if (testStep==392) { cursor={w*.64f,h*.64f}; buttons=1; }
-    if (testStep==472) { cursor={w*.63f,h*.28f}; buttons=1; }
-    if (testStep==300) { cursor={w/2+24,h-108}; buttons=1; }
-    if (testStep==302) { cursor={w*.62f,h*.48f}; buttons=1; }
-    if (testStep==304) buttons=2;
-    if (testStep==315 || testStep==335) { cursor={w/2+(testStep==315?-120.f:24.f),h-108}; buttons=1; }
-    if (testStep>=316 && testStep<=326) cursor={w*.40f,h*.5f};
-    if (testStep>=336 && testStep<=346) cursor={w*.50f,h*.30f};
-    if (testStep==326 || testStep==346) buttons=1;
+    // Use the same button and placement paths as physical mouse input.
+    if (testStep>=300 && testStep<=550 && testStep%30==0 && testStep!=450)
+    {
+        cursor={w/2+24,h-108};
+        buttons=1;
+    }
+    if (testStep>=302 && testStep<=552 && testStep%30==2 && testStep!=452)
+    {
+        for(int y=2;y<=7;++y)
+        {
+            for(int x=2;x<=8;++x)
+            {
+                cursor={w*x*.1f,h*y*.1f};
+                PblVector3 p;
+                if (terrain(camera,w,h,p) && Supply::allowedDrop(p,true))
+                { buttons=1; break; }
+            }
+            if (buttons) break;
+        }
+    }
 #endif
     unsigned press=buttons&~lastButtons;
     unsigned release=lastButtons&~buttons;

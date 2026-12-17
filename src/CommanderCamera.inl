@@ -8,7 +8,9 @@
 #include "CommanderSelection.h"
 #include "UnitController.h"
 #include "CommandPostManager.h"
-#include "VehicleSpawn.h"
+#include "EntityHover.h"
+#include "LoadUtil.h"
+#include "StringDB.h"
 #include "RedEngineFL/Interface/RedTextElement.h"
 #include "RedEngineFL/Interface/RedVectorElement.h"
 UnitController* UnitControllerPtr(Controllable*);
@@ -66,7 +68,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
         return;
     }
 
-    if (Supply::vehicle.pending()) Supply::validateQueue(Supply::vehicle);
+
     RedKeyboard* keys = RedInputManager::GetKeyboard(0);
     RedMouse* mouse = RedInputManager::GetMouse(0);
     if (!keys || !keys->m_connected || !mouse)
@@ -145,7 +147,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 #endif
     }
 #ifdef BF2_COMMANDER_SMOKE
-    if (step==25) Supply::cycle(player->GetTeamNumber());
+    if (step==25) LOG(LogRender,Inform,"C3.3 local side=%d",player->GetTeamPtr()->GetSide());
 #endif
     const float cell = RedTerrain::_fMetersPerPoint;
     const float extent = (RedTerrain::_iPointsPerDimension - 2) * cell;

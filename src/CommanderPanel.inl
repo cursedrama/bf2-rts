@@ -136,21 +136,10 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     }
     else if (action&4)
     {
-        int best=-1;
-        // Prefer the selected source, then another friendly post with capacity.
-        for(int i=0;i<16;++i)
-        {
-            int index=((chosen<0?0:chosen)+i)%16;
-            auto* source=post(index,team);
-            if (!source) continue;
-            int free=0;
-            if (!pads(source,team,nullptr,&free)) continue;
-            if (best<0) best=index;
-            if (free) { best=index; break; }
-        }
         if (vehicle.pending()) notify("Already queued");
-        else if (best<0) notify("No friendly vehicle pad");
-        else { chosen=best; placing=2; }
+        else if (!modelFor(team)) notify("No supported vehicle loaded");
+        else if (!fleetFree()) notify("Vehicle limit reached");
+        else placing=2;
     }
     if (action&8) selectRecruits(player);
     if ((action&16) || (aiming && (press&2)))
@@ -158,10 +147,10 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         if (placing) { placing=0; notify("Placement cancelled"); }
         else { infantry.cancel(); vehicle.cancel(); notify("Queue cleared"); }
     }
-    auto* cp=post(chosen,team);
+    const auto* model=modelFor(team);
     if (placing)
     {
-        validDrop=!over && (placing==1 ? available(team)>=4 : cp && pads(cp,team)) &&
+        validDrop=!over && (placing==1 ? available(team)>=4 : model && fleetFree()) &&
             terrain(camera,w,h,preview) && allowedDrop(preview,placing==2);
         if (!over && (press&1))
         {
@@ -170,23 +159,19 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
             else notify("Blocked");
         }
     }
-    int free=0;
-    const int total=cp?pads(cp,team,nullptr,&free):0;
     char caption[96],a[40],b[40];
     if (infantry.pending()) snprintf(a,sizeof(a),"I %d/4",received);
     else snprintf(a,sizeof(a),"I x4 (%d)",available(team));
-    if (vehicle.pending()) snprintf(b,sizeof(b),"V CP%d wait",vehicle.post+1);
-    else snprintf(b,sizeof(b),"V Vehicle");
-    if (!cp) snprintf(caption,sizeof(caption),"REINFORCEMENTS   Click a cyan post or press P");
-    else snprintf(caption,sizeof(caption),"CP %d   Pads %d/%d free   %s",chosen+1,free,total,
-        GameLoop::GetMissionTime()<until?message:!total?"Infantry only":free?"Ready":"Vehicle queue available");
+    if (model) snprintf(b,sizeof(b),"V Veh (%d)",fleetFree());
+    else snprintf(b,sizeof(b),"V N/A");
+    snprintf(caption,sizeof(caption),"SANDBOX   Vehicle   %s",model?model->label:"Unavailable");
     if (placing) snprintf(caption,sizeof(caption),"%s  %s  RMB cancel",
-        placing==2?"VEHICLE":"SQUAD", over?"Aim on terrain":validDrop?"LMB deploy":"Blocked");
+        placing==2 && model?model->label:"SQUAD", over?"Aim on terrain":validDrop?"LMB deploy":"Blocked");
     else if (GameLoop::GetMissionTime()<until) snprintf(caption,sizeof(caption),"SANDBOX   %s",message);
-    else if (!cp) snprintf(caption,sizeof(caption),"SANDBOX   Choose squad or vehicle");
+
     panel->row(0,caption,left,top,660,false,true);
     const char* names[]={"P Next CP",a,b,"R Select","X Cancel"};
-    const bool ready[]={true,!infantry.pending() && available(team)>=4,!vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
+    const bool ready[]={true,!infantry.pending() && available(team)>=4,model && fleetFree() && !vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
     x=left;
     for(int i=0;i<5;i++)
     {

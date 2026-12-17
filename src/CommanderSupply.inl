@@ -3,6 +3,59 @@
 namespace Commander
 {
 static float Ground(float,float);
+constexpr int fleetLimit=4;
+static PblHandle<GameObject> fleet[fleetLimit];
+static unsigned serial;
+
+void VehiclePools()
+{
+    if (NetGame::IsEnabled()) return;
+    for (auto& h:fleet) h=nullptr;
+    serial=0;
+    // Geonosis Conquest omits the Republic tank from ScriptInit's side list.
+    const char* tank="rep_hover_fightertank";
+    const unsigned hash=PblHash(tank);
+    if (!_stricmp(GameLoop::mMissionScript,"geo1c_con") && !EntityClass::Find(hash))
+        LoadUtil::ReadDataFile("SIDE\\rep.lvl",nullptr,0,&hash,1,&tank);
+    // ScriptInit has assigned the map's pool sizes. Preserve those allocations.
+    for (auto label:{"EntityHover","MountedTurret","PassengerSlot","Aimer"})
+        if (auto* pool=MemoryPool::Find(label))
+            pool->SetCount(pool->GetCount()+fleetLimit*(!strcmp(label,"EntityHover")?1:2));
+}
+
+static int fleetFree()
+{
+    int n=0;
+    for (auto& h:fleet)
+    {
+        GameObject* obj=h;
+        if (!obj || !obj->IsAlive()) ++n;
+    }
+    return n;
+}
+
+struct Model { Team::Side side; const char* name; const char* label; };
+static const Model* modelFor(int team)
+{
+    static const Model models[]={
+        {Team::side_Republic,"rep_hover_fightertank","TX-130"},
+        {Team::side_Republic,"rep_hover_barcspeeder","BARC"},
+        {Team::side_CIS,"cis_hover_aat","AAT"},
+        {Team::side_CIS,"cis_hover_stap","STAP"},
+        {Team::side_Empire,"imp_hover_fightertank","TX-130T"},
+        {Team::side_Empire,"imp_hover_speederbike","Speeder"},
+        {Team::side_Alliance,"all_hover_combatspeeder","Speeder"}
+    };
+    auto* t=Team::GetPtr(team);
+    if (!t) return nullptr;
+    for (const auto& m:models)
+    {
+        if (m.side!=t->GetSide()) continue;
+        auto* cls=EntityClass::Find(PblHash(m.name));
+        if (cls && cls->IsRtti(EntityHoverClass::rttiHashEntityHoverClass)) return &m;
+    }
+    return nullptr;
+}
 // The engine stores characters and statistics in parallel, fixed-size arrays.
 static int firstExtra=600, endExtra=600;
 int Capacity(int count)
@@ -90,17 +143,9 @@ static int chosen=-1;
 static unsigned recruits[4];
 static int received;
 
-static float retryAt;
-static bool padReleased[16];
 static const char* message="";
 static float until;
 static unsigned heldKeys;
-
-static bool reserves()
-{
-    static const bool enabled=GetEnvironmentVariableA("BF2_RTS_RESERVES",nullptr,0)>0;
-    return enabled && GameLoop::GetMissionTime()<90.f;
-}
 
 static void notify(const char* text)
 {
@@ -112,7 +157,6 @@ static void notify(const char* text)
 static void reset()
 {
     placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0;
-    for (bool& b:padReleased) b=false;
     heldKeys=0; until=0;
 }
 
@@ -132,32 +176,41 @@ static CommandPost* post(int index,int team)
     return obj && obj->IsAlive() && obj->GetTeam()==team && cp->CanTeamSpawnHere(team)?cp:nullptr;
 }
 
-static CommandPost* validateQueue(Request& q)
+static void buildVehicle()
 {
-    if (!q.pending()) return nullptr;
-    auto* cp=post(q.post,q.team);
-    if (!cp || localTeam()!=q.team || GameLoop::IsGameOver() ||
-        !q.valid(cp->GetGameObject()->GetTeam(),cp->GetGameObject()->GetHandleId(),GameLoop::GetMissionTime()))
+    if (!vehicle.pending()) return;
+    const int team=vehicle.team;
+    if (!vehicle.valid(localTeam(),GameLoop::GetMissionTime()) || GameLoop::IsGameOver())
+    { vehicle.cancel(); notify("Vehicle request expired"); return; }
+    const auto* model=modelFor(team);
+    if (!model || !fleetFree() || !allowedDrop(armorDrop,true))
+    { vehicle.cancel(); notify("Vehicle site unavailable"); return; }
+    auto* cls=EntityClass::Find(PblHash(model->name));
+    EntityDesc desc;
+    desc.mMatrix.SetTranslation(armorDrop);
+    char name[40];
+    do {
+        snprintf(name,sizeof(name),"commander_hover_%u",++serial);
+        desc.mNameId=PblHash(name);
+    } while (EntityEx::Find(desc.mNameId));
+    StringDB::Store(desc.mNameId,name);
+    auto* entity=cls->Build(desc);
+    vehicle.cancel();
+    if (!entity) { notify("Vehicle pool full"); return; }
+    auto* obj=entity->GetGameObject();
+    obj->SetTeam(team);
+    obj->SetPerceivedTeam(team);
+    obj->SetOwningTeam(team);
+    obj->Init();
+    for (auto& h:fleet)
     {
-        q.cancel();
-        notify("Request expired or post lost");
-        return nullptr;
+        GameObject* old=h;
+        if (!old || !old->IsAlive()) { h=obj; break; }
     }
-    return cp;
-}
-
-static int pads(CommandPost* cp,int team,VehicleSpawn** first=nullptr,int* free=nullptr)
-{
-    if (free) *free=0;
-    int count=0;
-    for (PblList<VehicleSpawn>::Itor it(VehicleSpawn::GetVehicleSpawnList());(VehicleSpawn*)it;++it)
-    {
-        if ((const CommandPost*)it->mCommandPost!=cp || !it->mSpawnClass[team] || it->mSpawnCount<=0) continue;
-        if (!count && first) *first=it;
-        if (free && it->mTrackerList.GetCount()<it->mSpawnCount) ++*free;
-        ++count;
-    }
-    return count;
+    const auto pos=obj->GetMatrix()[3];
+    LOG(LogRender,Inform,"C3.3 %s id=%u team=%d pos=%.1f %.1f %.1f free=%d",model->name,
+        obj->GetHandleId(),team,pos.x,pos.y,pos.z,fleetFree());
+    notify("Vehicle deployed");
 }
 
 static void request(bool armor,int team)
@@ -165,21 +218,14 @@ static void request(bool armor,int team)
     if (!armor)
     {
         if (available(team)<4) { placing=0; notify("Need 4 free RTS slots"); return; }
-        if (infantry.pending()) return;
-        infantry.team=team;
-        infantry.remaining=4;
-        infantry.deadline=GameLoop::GetMissionTime()+5;
+        if (!infantry.begin(team,4,GameLoop::GetMissionTime())) return;
         squadDrop=preview;
         received=0;
     }
     else
     {
-        auto* cp=post(chosen,team);
-        if (!cp || !pads(cp,team)) { notify("No vehicle pad here"); return; }
-        if (!vehicle.begin(chosen,cp->GetGameObject()->GetHandleId(),team,1,GameLoop::GetMissionTime()))
-        { notify("Already queued"); return; }
+        if (!modelFor(team) || !fleetFree() || !vehicle.begin(team,1,GameLoop::GetMissionTime())) return;
         armorDrop=preview;
-        retryAt=0;
     }
     placing=0;
     notify(armor?"Vehicle requested":"Squad requested");
@@ -191,19 +237,18 @@ static void request(bool armor,int team)
 void Deploy()
 {
     using namespace Supply;
+    buildVehicle();
 #ifdef BF2_COMMANDER_SMOKE
-    if (NetGame::GetTurnNumber()==430 && ActiveExtras(1)==rosterLimit)
+    if (NetGame::GetTurnNumber()==430 && !fleetFree())
     {
-        for(int i=0;i<4;++i)
-        {
-            auto* c=Character::GetPtr(firstExtra+8+i);
-            if (c && c->mUnit) c->mUnit->GetGameObject()->SetCurHealth(0,true,nullptr);
-        }
+        GameObject* obj=fleet[0];
+        if (obj) obj->SetCurHealth(0,true,nullptr);
     }
+    if (NetGame::GetTurnNumber()==500) LOG(LogRender,Inform,"C3.3 free after loss=%d",fleetFree());
 #endif
     if (!infantry.pending()) return;
     const int team=infantry.team;
-    if (team!=localTeam() || GameLoop::IsGameOver() || GameLoop::GetMissionTime()>=infantry.deadline)
+    if (!infantry.valid(localTeam(),GameLoop::GetMissionTime()) || GameLoop::IsGameOver())
     {
         infantry.cancel();
         notify("Squad request expired");
@@ -251,66 +296,5 @@ void Deploy()
     }
     autoSelect=true;
     notify("Squad deployed");
-}
-
-// Called on BF2's normal vehicle turn, only for spawners below their live cap.
-bool ServicePad(VehicleSpawn* pad,float dt)
-{
-    using namespace Supply;
-    if (NetGame::IsEnabled() || !pad->mCommandPost) return false;
-    const int team=pad->mSpawnTeam;
-    const int index=pad->mCommandPost->GetIndex();
-    auto* cp=post(index,team);
-    if (!cp || (const CommandPost*)pad->mCommandPost!=cp) return false;
-    if (vehicle.pending() && validateQueue(vehicle)==cp)
-    {
-        if (GameLoop::GetMissionTime()<retryAt || !allowedDrop(armorDrop,true)) return true;
-        const int before=pad->mTrackerList.GetCount();
-        const bool previous=pad->mSpawnTrigger;
-        const float timer=pad->mSpawnTimer;
-        pad->mSpawnTrigger=true;
-        pad->mSpawnTimer=0;
-        // Only the pending build uses the target. Restore the map pad for ordinary respawns.
-        const auto saved=pad->mMatrix;
-        // RedRegion has a registered lifetime. Never copy the region itself.
-        const auto bounds=pad->mSpawnRegion.mMatrix;
-        const auto size=pad->mSpawnRegion.mSize;
-        const auto type=pad->mSpawnRegion.mType;
-        pad->mMatrix.SetTranslation(armorDrop);
-        pad->UpdateSpawn(dt);
-        pad->mMatrix=saved;
-        pad->mSpawnRegion.mMatrix=bounds;
-        pad->mSpawnRegion.mSize=size;
-        pad->mSpawnRegion.mType=type;
-        if (pad->mTrackerList.GetCount()>before)
-        {
-#ifdef BF2_COMMANDER_SMOKE
-            for (PblList<VehicleSpawn::VehicleTracker>::Itor it(pad->mTrackerList);it;++it)
-            {
-                GameObject* obj=it->mVehicle;
-                if (!obj) continue;
-                const auto pos=obj->GetMatrix()[3];
-                LOG(LogRender,Inform,"Sandbox vehicle %.1f %.1f %.1f",pos.x,pos.y,pos.z);
-            }
-#endif
-            vehicle.delivered();
-            padReleased[index]=true;
-            LOG(LogRender,Inform,"C3: vehicle built at post %d, tracked %d -> %d",index,before,before+1);
-            notify("Vehicle deployed");
-        }
-        else
-        {
-            pad->mSpawnTrigger=previous;
-            pad->mSpawnTimer=timer;
-            retryAt=GameLoop::GetMissionTime()+.5f;
-        }
-        return true;
-    }
-    if (!padReleased[index] && reserves() && (!localTeam() || localTeam()==team))
-    {
-        VehicleSpawn* first=nullptr;
-        if (pads(cp,team,&first)>1 && pad==first) return true;
-    }
-    return false;
 }
 }
