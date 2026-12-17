@@ -1,3 +1,6 @@
+#ifdef BF2_COMMANDER_SMOKE
+#include "Weapon.h"
+#endif
 #include "CommanderRig.h"
 #include "Entity.h"
 #include "EntitySoldier.h"
@@ -7,6 +10,7 @@
 
 #include "CommanderSelection.h"
 #include "UnitController.h"
+#include "UnitAgent.h"
 #include "CommandPostManager.h"
 #include "EntityHover.h"
 #include "LoadUtil.h"
@@ -147,7 +151,18 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 #endif
     }
 #ifdef BF2_COMMANDER_SMOKE
-    if (step==25) LOG(LogRender,Inform,"C3.3 local side=%d",player->GetTeamPtr()->GetSide());
+    // Center the scripted placement test near the opposing force.
+    if (step==95)
+    {
+        for (int i=0;i<Character::sCharacterLimit;++i)
+        {
+            auto* enemy=Character::GetPtr(i);
+            if (!enemy->mUnit || enemy->GetTeamNumber()!=3-player->GetTeamNumber()) continue;
+            const auto pos=enemy->mUnit->GetMatrix()[3];
+            rig.x=pos.x; rig.z=pos.z;
+            break;
+        }
+    }
 #endif
     const float cell = RedTerrain::_fMetersPerPoint;
     const float extent = (RedTerrain::_iPointsPerDimension - 2) * cell;

@@ -7,6 +7,9 @@ struct Order
     PblVector3 goal;
     float deadline=0, lastProgress=0, best=0;
     bool retried=false;
+#ifdef BF2_COMMANDER_SMOKE
+    float lastShot=0;
+#endif
 };
 static Order orders[32];
 static int activeOrders;
@@ -44,6 +47,25 @@ static Order* lookup(unsigned id)
     return nullptr;
 }
 
+// Run once per high-level threat update. Combat must not replace the navigator.
+void Attack(UnitController* bot)
+{
+    if (bot->mAgent)
+    {
+        bot->mAgent->mAttackHelper.Update();
+        bot->mAgent->FaceTarget();
+        return;
+    }
+    // An immediate order can arrive before the controller enters its first state.
+    auto& low=bot->GetLowLevel();
+    auto* enemy=bot->mThreatManager.GetVisibleObject();
+    if (enemy && (!enemy->IsAlive() || !bot->GetMe()->GetGameObject()->IsMyEnemy(enemy))) enemy=nullptr;
+    low.SetTarget(enemy);
+    if (enemy) low.SetHeading(enemy);
+    else low.SetHeadingDefault();
+    low.SetFireRequest(false,enemy!=nullptr);
+}
+
 // The controller calls this in place of its autonomous decision for this update.
 // Leave path following and avoidance to BF2's normal low-level update.
 bool Move(UnitController* bot)
@@ -73,10 +95,21 @@ bool Move(UnitController* bot)
         LOG(LogRender, Inform, "Commander: order ended id=%u remaining=%.2f", o->id, sqrtf(d2));
         o->active=false;
         --activeOrders;
+        bot->GetLowLevel().SetFireRequest(false,false);
+        bot->GetLowLevel().SetTarget(nullptr);
+        bot->GetLowLevel().SetHeadingDefault();
         bot->GetLowLevel().SetNavigator_Stationary();
         return false;
     }
 #ifdef BF2_COMMANDER_SMOKE
+    auto* weapon=unit->GetCurWpn();
+    if (NetGame::GetTurnNumber()%30==0)
+        LOG(LogRender,Inform,"C3.5 sight id=%u agent=%d target=%d",o->id,bot->mAgent!=nullptr,bot->mThreatManager.GetVisibleObject()!=nullptr);
+    if (weapon && weapon->mLastFireTime>o->lastShot)
+    {
+        o->lastShot=weapon->mLastFireTime;
+        LOG(LogRender,Inform,"C3.5 shot %s id=%u remaining=%.2f",armor?"tank":"soldier",o->id,distance);
+    }
     if (NetGame::GetTurnNumber()%30==0) LOG(LogRender, Inform, "Commander: progress id=%u distance=%.2f",o->id,sqrtf(d2));
 #endif
     if (stalled)
@@ -136,6 +169,9 @@ static bool issue(PblVector3 hit, int team)
         o->id=selected.ids[i];
         if (!o->active) ++activeOrders;
         o->active=o->pending=true;
+#ifdef BF2_COMMANDER_SMOKE
+        o->lastShot=now;
+#endif
         o->deadline=now+45;
         o->retried=false;
     }
@@ -285,7 +321,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         }
         LOG(LogRender,Inform,"C3.4 crewed=%d available infantry=%d",crew,available(player->GetTeamNumber()));
     }
-    if (testStep==150) { cursor={w*.33f,h*.36f}; buttons=2; }
+    if (testStep==150) { cursor={w*.56f,h*.6f}; buttons=2; }
 #endif
     unsigned press=buttons&~lastButtons;
     unsigned release=lastButtons&~buttons;
