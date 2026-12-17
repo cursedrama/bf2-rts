@@ -36,7 +36,7 @@ static int fleetFree()
 }
 
 struct Model { Team::Side side; const char* name; const char* label; };
-static const Model* modelFor(int team)
+static const Model* modelFor(int team,int index)
 {
     static const Model models[]={
         {Team::side_Republic,"rep_hover_fightertank","TX-130"},
@@ -53,7 +53,7 @@ static const Model* modelFor(int team)
     {
         if (m.side!=t->GetSide()) continue;
         auto* cls=EntityClass::Find(PblHash(m.name));
-        if (cls && cls->IsRtti(EntityHoverClass::rttiHashEntityHoverClass)) return &m;
+        if (cls && cls->IsRtti(EntityHoverClass::rttiHashEntityHoverClass) && index--==0) return &m;
     }
     return nullptr;
 }
@@ -113,6 +113,26 @@ static int available(int team,bool crew=false)
 namespace Supply
 {
 static Request infantry, vehicle;
+static int squadChoice, vehicleChoice, catalogueTeam, page;
+static bool folded;
+
+static bool isInfantry(Team* t,int index)
+{
+    auto* cls=t?t->GetClassPtr(index):nullptr;
+    return cls && !cls->mHeroFlag && cls->IsRtti(EntitySoldierClass::rttiHashEntitySoldierClass);
+}
+
+static const char* factionName(Team::Side side)
+{
+    switch (side)
+    {
+    case Team::side_Republic: return "REPUBLIC";
+    case Team::side_CIS: return "CIS";
+    case Team::side_Empire: return "EMPIRE";
+    case Team::side_Alliance: return "REBELS";
+    default: return "LOCAL";
+    }
+}
 static int placing;
 static bool validDrop, autoSelect;
 static PblVector3 preview, squadDrop, armorDrop;
@@ -165,7 +185,7 @@ static void notify(const char* text)
 static void reset()
 {
     newVehicle=0; placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0;
-    heldKeys=0; until=0;
+    heldKeys=0; until=0; catalogueTeam=0; folded=false; page=0;
 }
 
 static int localTeam()
@@ -184,7 +204,7 @@ static CommandPost* post(int index,int team)
     return obj && obj->IsAlive() && obj->GetTeam()==team && cp->CanTeamSpawnHere(team)?cp:nullptr;
 }
 
-static Character* spawnSoldier(int team,const PblVector3& target,bool crew)
+static Character* spawnSoldier(int team,const PblVector3& target,bool crew,int classIndex=0)
 {
     auto* t=Team::GetPtr(team);
     if (!t || !t->mbAllowAISpawn || available(team,crew)<1 || EntitySoldier::sMemoryPool.IsFull()) return nullptr;
@@ -210,7 +230,7 @@ static Character* spawnSoldier(int team,const PblVector3& target,bool crew)
     c->mTakeoverFirstTime=false;
     c->mCarriedFlagPtr=nullptr;
     c->mCPHold=nullptr;
-    c->SelectClass(0);
+    c->SelectClass(classIndex);
     AI::AIGoalManager::Instance()->ReassignIfNeeded(c);
     PblMatrix transform;
     transform.SetRotateY(0);
@@ -239,7 +259,7 @@ static void buildVehicle()
     const int team=vehicle.team;
     if (!vehicle.valid(localTeam(),GameLoop::GetMissionTime()) || GameLoop::IsGameOver())
     { vehicle.cancel(); notify("Vehicle request expired"); return; }
-    const auto* model=modelFor(team);
+    const auto* model=modelFor(team,vehicle.choice);
     if (!model || !fleetFree() || !allowedDrop(armorDrop,true))
     { vehicle.cancel(); notify("Vehicle site unavailable"); return; }
     if (!available(team,true) || EntitySoldier::sMemoryPool.IsFull())
@@ -282,13 +302,13 @@ static void request(bool armor,int team)
     if (!armor)
     {
         if (available(team)<4) { placing=0; notify("Need 4 free RTS slots"); return; }
-        if (!infantry.begin(team,4,GameLoop::GetMissionTime())) return;
+        if (!isInfantry(Team::GetPtr(team),squadChoice) || !infantry.begin(team,4,GameLoop::GetMissionTime(),squadChoice)) return;
         squadDrop=preview;
         received=0;
     }
     else
     {
-        if (!modelFor(team) || !fleetFree() || !vehicle.begin(team,1,GameLoop::GetMissionTime())) return;
+        if (!modelFor(team,vehicleChoice) || !fleetFree() || !vehicle.begin(team,1,GameLoop::GetMissionTime(),vehicleChoice)) return;
         armorDrop=preview;
     }
     placing=0;
@@ -317,8 +337,10 @@ void Deploy()
     {
         const auto target=slot(squadDrop,received,1.6f);
         if (!clearSite(target,.8f) || EntitySoldier::sMemoryPool.IsFull()) return;
-        auto* c=spawnSoldier(team,target,false);
+        if (!isInfantry(t,infantry.choice)) { infantry.cancel(); notify("Class unavailable"); return; }
+        auto* c=spawnSoldier(team,target,false,infantry.choice);
         if (!c) return;
+        LOG(LogRender,Inform,"C4 squad team=%d requested=%d actual=%d",team,infantry.choice,c->mClassIndex);
         recruits[received++]=c->mUnit->GetGameObject()->GetHandleId();
         infantry.delivered();
         LOG(LogRender,Inform,"C3.2 character=%d nativeAlive=%d extraAlive=%d free=%d",Character::GetIndex(c),

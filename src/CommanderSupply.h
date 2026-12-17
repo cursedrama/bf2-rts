@@ -3,13 +3,13 @@
 namespace Commander {
 struct Request
 {
-    int team=0, remaining=0;
+    int team=0, remaining=0, choice=0;
     float deadline=0;
     bool pending() const { return remaining>0; }
-    bool begin(int side,int count,float now)
+    bool begin(int side,int count,float now,int item=0)
     {
-        if (pending() || side<1 || side>2 || count<1) return false;
-        team=side; remaining=count; deadline=now+5;
+        if (pending() || side<1 || side>2 || count<1 || item<0) return false;
+        team=side; choice=item; remaining=count; deadline=now+5;
         return true;
     }
     bool valid(int side,float now) const

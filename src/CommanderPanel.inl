@@ -32,15 +32,16 @@ static void selectRecruits(Character* player)
 
 struct SupplyPanel
 {
-    RedBitmapElement back[6];
-    RedTextElement labels[6];
+    static constexpr int rows=17;
+    RedBitmapElement back[rows];
+    RedTextElement labels[rows];
     RedScreenGroupElement group;
-    char text[6][96]{};
+    char text[rows][96]{};
     SupplyPanel()
     {
         group.Enable(true);
         group.SetZOrder(0);
-        for(int i=0;i<6;i++)
+        for(int i=0;i<rows;i++)
         {
             labels[i].SetFont("systemfont");
             labels[i].SetTextScale(.82f,.82f);
@@ -57,19 +58,26 @@ struct SupplyPanel
     ~SupplyPanel()
     {
         group.RemoveFromRedScreen();
-        for(int i=0;i<6;i++)
+        for(int i=0;i<rows;i++)
         {
             group.RemoveElement(&labels[i]);
             group.RemoveElement(&back[i]);
         }
     }
+    void show(int i,bool enabled)
+    {
+        labels[i].Enable(enabled);
+        back[i].Enable(enabled);
+    }
     void row(int i,const char* label,float x,float y,float width,bool hover,bool ready)
     {
+        show(i,true);
         if (strcmp(text[i],label))
         {
             snprintf(text[i],sizeof(text[i]),"%s",label);
             labels[i].SetText(text[i],true);
         }
+        labels[i].SetIntercharacterSpacing(0);
         labels[i].SetPosition(PblVector3(x+9,y+5,0));
         back[i].SetRect(x,y,x+width,y+30);
         auto& c=back[i].m_color;
@@ -91,7 +99,23 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     panel->group.Enable(true);
     if (!post(chosen,team)) chosen=-1;
     float left=w*.5f-330, top=h-157;
-    const bool over=cursor.inside({left,top},{left+660,top+64});
+    auto* side=player->GetTeamPtr();
+    int classes[12],size=0;
+    for(int i=0;i<side->GetClassCount() && size<12;++i)
+        if (isInfantry(side,i)) classes[size++]=i;
+    if (catalogueTeam!=team)
+    {
+        catalogueTeam=team;
+        squadChoice=size?classes[0]:-1;
+        vehicleChoice=page=placing=0;
+        received=0;
+    }
+    if (!isInfantry(side,squadChoice)) squadChoice=size?classes[0]:-1;
+    if (page*6>=size) page=0;
+    const int readyVehicles=fleetFree()<available(team,true)?fleetFree():available(team,true);
+    const bool open=!folded && !placing;
+    const float head=top-(open?132:33);
+    const bool over=cursor.inside({left,head},{left+660,top+64});
     int hover=-1;
     const float widths[]={134,150,132,124,108};
     float x=left;
@@ -100,8 +124,10 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         if (cursor.inside({x,top+33},{x+widths[i],top+63})) hover=i;
         x+=widths[i]+3;
     }
-    const unsigned hot=(keys->IsKeyDown(DIK_P)?1:0)|(keys->IsKeyDown(DIK_I)?2:0)|
+    unsigned hot=(keys->IsKeyDown(DIK_P)?1:0)|(keys->IsKeyDown(DIK_I)?2:0)|
         (keys->IsKeyDown(DIK_V)?4:0)|(keys->IsKeyDown(DIK_R)?8:0)|(keys->IsKeyDown(DIK_X)?16:0);
+    if (keys->IsKeyDown(DIK_B)) hot|=32;
+    for (int k=0;k<8;++k) if (keys->IsKeyDown(DIK_1+k)) hot|=64u<<k;
     unsigned action=hot & ~heldKeys;
     heldKeys=hot;
     if (autoSelect) { autoSelect=false; selectRecruits(player); }
@@ -133,17 +159,66 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         }
     }
 
+    // Native text controls only. The drawer folds away during placement.
+    for(int i=6;i<SupplyPanel::rows;++i) panel->show(i,false);
+    char title[80];
+    snprintf(title,sizeof(title),"%s    %d infantry    %d vehicles",factionName(side->GetSide()),available(team),modelFor(team,0)?readyVehicles:0);
+    panel->row(6,title,left,head,414,false,true);
+    bool next=cursor.inside({left+417,head},{left+523,head+30});
+    bool fold=cursor.inside({left+526,head},{left+660,head+30});
+    panel->row(7,size>6 && open?(page?"< Prev":"Next >"):"Squad x4",left+417,head,106,next && size>6 && open,size>6);
+    panel->row(8,placing?"RMB Cancel":open?"B Hide":"B Catalogue",left+526,head,134,fold && !placing,true);
+    if (open && next && (press&1) && size>6) page=1-page;
+    if (!placing && ((action&32) || (fold && (press&1)))) folded=!folded;
+    for(int k=0;k<8;++k)
+    {
+        const bool armor=k>=6;
+        const int index=armor?k-6:page*6+k;
+        const auto* item=armor?modelFor(team,index):nullptr;
+        const int cls=!armor && index<size?classes[index]:-1;
+        const bool exists=armor?item!=nullptr:cls>=0;
+        const bool ready=exists && (armor?readyVehicles && !vehicle.pending():available(team)>=4 && !infantry.pending());
+        const float width=armor?328.f:218.f;
+        const float px=left+(armor?(k-6)*331.f:(k%3)*221.f);
+        const float py=head+33*(1+k/3);
+        const bool inside=open && cursor.inside({px,py},{px+width,py+30});
+        if (exists && ((action&(64u<<k)) || (inside && (press&1))))
+        {
+            if (armor) { vehicleChoice=index; action|=4; }
+            else { squadChoice=cls; action|=2; }
+        }
+        if (!open) continue;
+        char label[64];
+        const bool current=armor?vehicleChoice==index:squadChoice==cls;
+        if (!exists) snprintf(label,sizeof(label),"%s",armor && !index?"No vehicle loaded":"");
+        else if (armor) snprintf(label,sizeof(label),"%d  %s   + driver",k+1,item->label);
+        else snprintf(label,sizeof(label),"%d  Infantry %d",k+1,cls+1);
+        const int row=9+k;
+        panel->row(row,label,px,py,width,inside || (current && exists),ready);
+        auto& text=panel->labels[row];
+        if (cls>=0 && side->GetClassPtr(cls)->mLabel)
+        {
+            const auto* name=side->GetClassPtr(cls)->mLabel;
+            unsigned short value[64]={static_cast<unsigned short>('1'+k),' ',' '};
+            int len=3;
+            while (*name && len<63) value[len++]=*name++;
+            text.SetText(value,true);
+            const float scale=len>19?14.f/len:.74f;
+            text.SetTextScale(scale,scale);
+        }
+    }
     if (action&1) cycle(team);
     if (action&2)
     {
-        if (infantry.pending()) notify("Already queued");
+        if (!size) notify("No infantry loaded");
+        else if (infantry.pending()) notify("Already queued");
         else if (available(team)<4) notify("Need 4 free RTS slots");
         else placing=1;
     }
     else if (action&4)
     {
         if (vehicle.pending()) notify("Already queued");
-        else if (!modelFor(team)) notify("No supported vehicle loaded");
+        else if (!modelFor(team,vehicleChoice)) notify("No supported vehicle loaded");
         else if (!available(team,true)) notify("No driver available");
         else if (!fleetFree()) notify("Vehicle limit reached");
         else placing=2;
@@ -154,8 +229,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         if (placing) { placing=0; notify("Placement cancelled"); }
         else { infantry.cancel(); vehicle.cancel(); notify("Queue cleared"); }
     }
-    const auto* model=modelFor(team);
-    const int readyVehicles=fleetFree()<available(team,true)?fleetFree():available(team,true);
+    const auto* model=modelFor(team,vehicleChoice);
     if (placing)
     {
         validDrop=!over && (placing==1 ? available(team)>=4 : model && readyVehicles) &&
@@ -181,7 +255,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         snprintf(caption,sizeof(caption),"COMMAND   F6 Deploy   Vehicle   %s",model?model->label:"N/A");
     panel->row(0,caption,left,top,660,false,true);
     const char* names[]={"P Next CP",a,b,"R Select","X Cancel"};
-    const bool ready[]={true,!infantry.pending() && available(team)>=4,model && readyVehicles && !vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
+    const bool ready[]={true,size && !infantry.pending() && available(team)>=4,model && readyVehicles && !vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
     x=left;
     for(int i=0;i<5;i++)
     {

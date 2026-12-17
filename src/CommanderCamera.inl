@@ -105,7 +105,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 #ifdef BF2_COMMANDER_SMOKE
     if (display && display->mVisible && display->IsSelectingTeam() && !step)
     {
-        display->AcceptSide(3);
+        display->AcceptSide(GetEnvironmentVariableA("BF2_RTS_TEST_SIDE2",nullptr,0)?2:3);
         display->mMode=SpawnDisplay::eSPAWNDISPLAY;
     }
 #endif

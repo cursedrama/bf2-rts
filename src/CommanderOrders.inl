@@ -446,6 +446,8 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     const bool armorTest=testStep==100 || testStep==102 || moreArmor;
     if (testStep==100 || testStep==130 || ((moreArmor || moreTroops) && testStep%10==0))
     { cursor={w/2+(armorTest?24.f:-120.f),h-108}; buttons=1; }
+    if (testStep==100 && modelFor(player->GetTeamNumber(),1)) cursor={w/2+155,h-176};
+    if (testStep==130) cursor={w/2,h-241};
     if (testStep==102 || testStep==132 || ((moreArmor || moreTroops) && testStep%10==2))
     {
         for(int y=2;y<=7;++y)

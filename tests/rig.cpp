@@ -5,6 +5,10 @@
 int main()
 {
     using namespace Commander;
+    Request item;
+    assert(!item.begin(1,4,1,-1));
+    assert(item.begin(1,4,1,2));
+    assert(!item.begin(1,4,2,1) && item.choice==2);
     Request squad;
     Request vehicle;
     assert(!squad.begin(0,4,0));
