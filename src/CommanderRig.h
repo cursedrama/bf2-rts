@@ -9,6 +9,14 @@ struct CommanderRig
     bool waitForRelease = false;
     float x = 0, z = 0, yaw = 0, distance = 55;
 
+    float pitch = 0.96f;
+    void tilt(float dy)
+    {
+        pitch += dy * 0.005f;
+        if (pitch < 0.42f) pitch = 0.42f;
+        if (pitch > 1.48f) pitch = 1.48f;
+    }
+
     void toggle(bool down, bool allowed, bool controlsHeld)
     {
         const bool edge = down && !held;

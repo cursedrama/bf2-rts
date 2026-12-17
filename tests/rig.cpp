@@ -1,8 +1,33 @@
 #include "../src/CommanderRig.h"
 #include <cassert>
+#include "../src/CommanderSelection.h"
 int main()
 {
+    using namespace Commander;
     CommanderRig r;
+    r.tilt(1000);
+    assert(r.pitch == 1.48f);
+    r.tilt(-1000);
+    assert(r.pitch == 0.42f);
+    Point p{50,20};
+    assert(p.inside({100,0},{0,50}));
+    assert(!p.inside({10,10},{40,30}));
+    assert(p.squared({47,16}) == 25);
+    Selection group;
+    group.add(10);
+    group.add(10);
+    assert(group.count==1);
+    group.add(10,true);
+    assert(group.count==0);
+    for (unsigned i=1;i<=20;++i) group.add(i);
+    assert(group.count==12);
+    group.remove(3);
+    assert(group.find(4)==-1 && group.find(12)==3);
+    for(int n=1;n<=Selection::capacity;++n)
+        for(int i=0;i<n;++i)
+            for(int j=0;j<i;++j)
+                assert(offset(i,n).squared(offset(j,n))>=9);
+
     r.toggle(true, false, false);
     r.toggle(true, true, false);
     assert(!r.active);

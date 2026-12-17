@@ -5,6 +5,13 @@
 #include "RedEngineFL/Application/RedTerrain.h"
 #include "RedEngineFL/input/pc/pcRedInputManager.h"
 
+#include "CommanderSelection.h"
+#include "UnitController.h"
+#include "RedEngineFL/Interface/RedVectorElement.h"
+UnitController* UnitControllerPtr(Controllable*);
+#ifdef BF2_COMMANDER_SMOKE
+namespace RedScreenShot { bool TakeScreenShot(); }
+#endif
 extern bool gAppActive;
 
 namespace Commander
@@ -12,8 +19,13 @@ namespace Commander
 static CommanderRig rig;
 static Controllable* deployment;
 
+static void closeOverlay();
+static void clearOrders();
+
 void Reset()
 {
+    closeOverlay();
+    clearOrders();
     rig = CommanderRig{};
     deployment = nullptr;
 }
@@ -31,6 +43,9 @@ static float Ground(float x, float z)
         Clamp(x + RedTerrain::_fTerrainCenterX, cell, limit) - RedTerrain::_fTerrainCenterX,
         Clamp(z + RedTerrain::_fTerrainCenterZ, cell, limit) - RedTerrain::_fTerrainCenterZ);
 }
+
+#include "CommanderOrders.inl"
+static void clearOrders() { for (auto& order:orders) order.active=false; activeOrders=0; }
 
 void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 {
@@ -66,7 +81,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
         RedTerrain::_iPointsPerDimension > 3;
 #ifdef BF2_COMMANDER_SMOKE
     if (allowed && dt > 0) ++step;
-    toggle = step == 15 || step == 75;
+    toggle = step == 15 || step == 210;
 #endif
     const bool wasActive = rig.active;
     const bool move = keys->IsKeyDown(DIK_W) || keys->IsKeyDown(DIK_S) ||
@@ -76,10 +91,18 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 #else
     const bool input = gAppActive && !GameLoop::sPauseMode;
 #endif
-    if (!input && allowed) { rig.held = toggle; return; }
+    if (!input && allowed)
+    {
+        if (hud) hud->group.Enable(false);
+        dragging=false;
+        lastButtons=mouse->m_uiDownButtons;
+        rig.held = toggle;
+        return;
+    }
     rig.toggle(toggle, allowed, move || (mouse->m_uiDownButtons & 7));
     if (!rig.active)
     {
+        if (wasActive) closeOverlay();
         if (wasActive) LOG(LogRender, Inform, "Commander: returned to native camera");
         if (!rig.waitForRelease) deployment = nullptr;
         return;
@@ -93,24 +116,43 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
         rig.z = pos.z;
         rig.yaw = PblCrtAtan2F(back.x, back.z);
         rig.distance = 55;
+        rig.pitch = 0.96f;
         LOG(LogRender, Inform, "Commander: aerial view at %.2f %.2f", rig.x, rig.z);
     }
     if (input && dt > 0)
     {
 #ifdef BF2_COMMANDER_SMOKE
-        rig.pan(dt, 1, 0, 2, step == 45 ? 120 : 0);
+        if (step >= 160) { rig.tilt(1); rig.pan(dt, 1, 0, 2, step == 170 ? 120 : 0); }
 #else
+        if (mouse->m_uiDownButtons & 4) rig.tilt(float(mouse->m_dY));
         rig.pan(dt, keys->IsKeyDown(DIK_W) - keys->IsKeyDown(DIK_S),
                 keys->IsKeyDown(DIK_D) - keys->IsKeyDown(DIK_A),
                 (mouse->m_uiDownButtons & 4) ? float(mouse->m_dX) : 0.0f, mouse->m_dZ);
 #endif
     }
+#ifdef BF2_COMMANDER_SMOKE
+    if (step==60 || step==120) {
+        int bots=0,alive=0;
+        for(int i=0;i<Character::sCharacterLimit;i++){
+            auto* who=Character::GetPtr(i);
+            if (who && who->mUnit) ++alive;
+            auto* u=friendly(who,player);
+            if(!u) continue;
+            if(!bots && step==60){
+                const auto p=u->GetMatrix().GetTranslation();
+                rig.x=p.x; rig.z=p.z;
+            }
+            ++bots;
+        }
+        LOG(LogRender, Inform,"Commander: slots=%d live=%d friendly=%d",Character::sCharacterLimit,alive,bots);
+    }
+#endif
     const float cell = RedTerrain::_fMetersPerPoint;
     const float extent = (RedTerrain::_iPointsPerDimension - 2) * cell;
     rig.x = Clamp(rig.x, cell - RedTerrain::_fTerrainCenterX, extent - RedTerrain::_fTerrainCenterX);
     rig.z = Clamp(rig.z, cell - RedTerrain::_fTerrainCenterZ, extent - RedTerrain::_fTerrainCenterZ);
     PblMatrix view;
-    view.SetRotateX(-0.96f);
+    view.SetRotateX(-rig.pitch);
     view.RotateY(rig.yaw);
     PblVector3 eye = PblVector3(rig.x, Ground(rig.x, rig.z) + 1.0f, rig.z) + view[2] * rig.distance;
     const float floorY = Ground(eye.x, eye.z) + 4.0f;
@@ -118,5 +160,11 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     view.SetTranslation(eye);
     camera->SetMatrix(view);
     camera->SetZoom(1.0f);
+#ifdef BF2_COMMANDER_SMOKE
+    interact(camera,player,mouse,keys,step);
+    if (step==150) RedScreenShot::TakeScreenShot();
+#else
+    interact(camera,player,mouse,keys,0);
+#endif
 }
 }
