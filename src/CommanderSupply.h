@@ -20,7 +20,9 @@ struct Request
     void cancel() { remaining=0; }
 };
 
-constexpr int rosterLimit=12;
+constexpr int fleetLimit=4;
+constexpr int infantryLimit=12;
+constexpr int rosterLimit=infantryLimit+fleetLimit;
 inline int extraCapacity(int nativeCount,int memberRoom)
 {
     int room=600-nativeCount;

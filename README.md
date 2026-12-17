@@ -1,6 +1,6 @@
 # BF2 RTS · Commander camera
 
-An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C3.3 adds independent vehicle deployment and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own game data and a separate upstream checkout.
+An experimental offline commander view for [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0). C3.4 adds AI drivers and mixed movement orders and keeps one Conquest simulation running while the player switches views. This repository contains the camera extension and integration tooling. Supply your own game data and a separate upstream checkout.
 
 ## Play
 
@@ -13,13 +13,13 @@ Run **Play-Commander.bat** after building. Deploy as infantry in third person an
 | Mouse wheel | Zoom from 12 to 145 world units |
 | Middle mouse + horizontal drag | Orbit the ground pivot |
 | Middle mouse + vertical drag | Tilt between about 24 and 85 degrees |
-| Left click / drag | Select a friendly infantry bot / box select up to 12 |
+| Left click / drag | Select a friendly soldier or AI-driven hover vehicle / box select up to 12 |
 | Shift + click / drag | Toggle one bot / add a group |
 | Left click empty space | Clear selection |
 | Right click terrain | Send selected bots to separate spots around the clicked point |
 | P / click a friendly diamond | Cycle and center on a friendly post / select it in place |
 | I | Preview a four-soldier formation |
-| V | Preview one map-defined vehicle |
+| V | Preview a faction vehicle with an AI driver |
 | R | Select surviving eligible soldiers from the latest request |
 | X | Cancel placement, otherwise clear both pending requests |
 
@@ -29,13 +29,15 @@ The panel buttons also accept clicks. On Kashyyyk press I or V, move the cursor 
 
 **Infantry** use up to 12 additional character slots shared across the match, subject to the engine's 600-character ceiling and team capacity. The number in parentheses on I shows available soldiers. Four free slots are needed per squad. A confirmed request creates AI characters on the simulation turn, using the team's first infantry class. It requires no command post or native bot vacancy. Casualties release slots for another deployment on the same team. They do not automatically respawn. Native combat, scoring and mission ticket rules still apply. A blocked request expires after five seconds. Soldiers already deployed stay in play.
 
-**Vehicles** have four independent slots. Press V and click open ground. The panel shows the available faction model and remaining slots. Destruction frees a slot. A wreck can briefly occupy engine memory or block placement. P only controls camera navigation. Native vehicle pads operate normally. Vehicles spawn without a crew. Infantry movement orders do not control them.
+**Vehicles** have four independent slots. Press V and click open ground. The panel shows the available faction model and remaining slots. Destruction frees a slot. A wreck can briefly occupy engine memory or block placement. P only controls camera navigation. Native vehicle pads operate normally. Each new vehicle gets one AI driver using a dedicated character slot. Additional passengers and gunners are left to the game. The panel shows the smaller of free driver and hull counts. A driver who survives a dismount still occupies a crew slot.
+
+Newly crewed vehicles are selected automatically. Large orange squares mark friendly AI-driven hover vehicles. Selected units turn green. Deploy a squad, Shift-click the tank to add it, then right-click open ground to move both groups. Box selection also includes vehicles. Tanks receive wider spacing and use a direct route first, then retry with the pathfinder if stalled.
 
 The factory picks a loaded hover vehicle for your faction. Unsupported missions display V N/A. Run **Play-Commander.bat geo** for Geonosis Conquest, where the mod loads the Republic fighter tank from your local side data during mission setup.
 
 The soldier stays in the match, stationary and vulnerable. Release movement keys and mouse buttons to resume soldier input. Camera height follows terrain. Buildings, tunnels and overhangs may obstruct sight. The original HUD remains. Blue squares mark eligible friendlies, yellow marks hover, green marks selection and gold lines connect selected units to their destinations. A brief red cursor indicates rejection. A green cursor confirms dispatch only. The cursor is drawn in the game and is independent of the Windows pointer.
 
-Orders persist when you return to TPS. The native navigator handles obstacles while the order takes priority over autonomous goals. Normal decisions resume within 1.5 horizontal units, after 45 seconds, or after two stalls. Commander infantry try a direct route after one second without progress. Other bots wait four seconds. The second stall timeout is four seconds for both. Destinations use the heightfield. Roads under structures, rooftops, bridges and indoor levels can produce unreachable points. Selection uses projected positions and can include units behind geometry. Vehicles, the human player, enemies, remote units and dead soldiers are excluded. Current caps are 96 visible markers, 12 selected bots and 32 outstanding orders.
+Orders persist when you return to TPS. The native navigator handles obstacles while the order takes priority over autonomous goals. Normal decisions resume within 1.5 horizontal units for soldiers or 3.5 for vehicles, after 45 seconds, or after two stalls. Commander infantry try a direct route after one second without progress. Other bots wait four seconds. The second stall timeout is four seconds for both. Destinations use the heightfield. Roads under structures, rooftops, bridges and indoor levels can produce unreachable points. Selection uses projected positions and can include units behind geometry. Empty vehicles, passenger seats, the human player, enemies, remote units and dead soldiers are excluded. Current caps are 96 visible markers, 12 selected bots and 32 outstanding orders.
 
 ## Windows build
 
@@ -53,19 +55,21 @@ Set-Location ../bf2-rts
 node apply.mjs
 if ($LASTEXITCODE) { throw 'Integration failed' }
 Set-Location ../OpenSWBF2
-MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC33 /p:SWBF2_NOSTAGE=true @flags
+MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC34 /p:SWBF2_NOSTAGE=true @flags
 if ($LASTEXITCODE) { throw 'Commander build failed' }
 Set-Location ../bf2-rts
 .\Play-Commander.bat
 ~~~
 
-The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC33.exe beside the baseline. Neither executable belongs in the retail folder.
+The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC34.exe beside the baseline. Neither executable belongs in the retail folder.
 
 ## Architecture and checks
 
-CameraManager calls the extension after native camera setup for view zero. The chase camera keeps tracking the soldier. The extension overrides the rendered transform and uses a downward pitch of 0.96 radians. PlayerController routes the active soldier through the engine's clear-controls path. Network play, multiple local players, vehicles, scopes and remote control are excluded.
+CameraManager calls the extension after native camera setup for view zero. The chase camera keeps tracking the soldier. The extension overrides the rendered transform and uses a downward pitch of 0.96 radians. PlayerController routes the active soldier through the engine's clear-controls path. Network play, multiple local players, driving as the local player, scopes and remote control are excluded.
 
 Run **test.cmd** from a Visual Studio developer shell in this folder. It checks ten toggle cycles, held keys, deployment loss, pan, rotation, tilt, zoom limits, selection, group spacing, duplicate requests, expiry, team changes, cancellation and roster capacity.
+
+The C3.4 tests selected a tank with four soldiers on Geonosis and Kashyyyk. All five reached their assigned tolerances on both routes. Four vehicles had drivers on each map at turn 465. Kashyyyk also had 12 commander infantry active. Both tests returned to TPS and exited at frame 601.
 
 The C3.3 scripted tests on Kashyyyk and Geonosis each deployed four Republic tanks, rejected a fifth and deployed a replacement after a loss. Kashyyyk reached 15 hover entities while the native pad tracker peak stayed at 11. Both tests ran for 601 frames.
 
@@ -75,6 +79,6 @@ The C3.1 scripted Kashyyyk run rejected a blocked vehicle site, cancelled placem
 
 The C3 scripted Kashyyyk check requested infantry on turn 326 and a vehicle on 328. The vehicle appeared on 329, four soldiers arrived by 351 and squad selection succeeded on 456. The run finished at frame 601.
 
-For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c33-play.log for Commander transitions.
+For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c34-play.log for Commander transitions.
 
 Manual checks include repeated F6 toggles while bots fight, holding fire during a transition, pausing, dying, respawning and exiting the match. No game binaries, retail data, logs or upstream checkout are distributed here.

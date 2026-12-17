@@ -164,7 +164,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     camera->SetZoom(1.0f);
 #ifdef BF2_COMMANDER_SMOKE
     interact(camera,player,mouse,keys,step);
-    if (step==345) RedScreenShot::TakeScreenShot();
+    if (step==225) RedScreenShot::TakeScreenShot();
 #else
     interact(camera,player,mouse,keys,0);
 #endif

@@ -20,7 +20,15 @@ static bool rejected;
 static Controllable* friendly(Character* who, Character* local)
 {
     if (!who || !local || who==local || who->GetTeamNumber()!=local->GetTeamNumber() ||
-        who->mVehicle || who->mRemote || !who->mUnit) return nullptr;
+        who->IsPlayer() || who->mRemote || !who->mUnit) return nullptr;
+    if (auto* seat=who->mVehicle)
+    {
+        auto* obj=seat->GetGameObject();
+        if (!obj || !obj->IsAlive() || obj->GetControllable()!=seat ||
+            seat->GetPilot()!=who->mUnit || obj->GetTeam()!=local->GetTeamNumber() ||
+            !obj->IsRtti(EntityHover::rttiHashEntityHover) || !UnitControllerPtr(seat)) return nullptr;
+        return seat;
+    }
     auto* unit=who->mUnit;
     if (!unit->GetGameObject() || !unit->GetGameObject()->IsAlive() ||
         !unit->GetEntity() || !unit->GetEntity()->IsRtti(EntitySoldier::rttiHashEntitySoldier) ||
@@ -42,6 +50,8 @@ bool Move(UnitController* bot)
 {
     if (!activeOrders || NetGame::IsEnabled() || !bot->GetMe() || !bot->GetMe()->GetGameObject()) return false;
     auto* unit=bot->GetMe();
+    // Turret and passenger controllers can share the hull's object handle.
+    if (unit->GetGameObject()->GetControllable()!=unit) return false;
     auto* o=lookup(identity(unit));
     if (!o) return false;
     auto* player=NetGame::GetLocalPlayer(0);
@@ -54,10 +64,11 @@ bool Move(UnitController* bot)
         o->best=distance;
         o->lastProgress=now;
     }
+    const bool armor=unit->GetGameObject()->IsRtti(EntityHover::rttiHashEntityHover);
     const bool commanderUnit=Extra(unit->GetCharacter());
     const bool stalled=now-o->lastProgress>(commanderUnit && !o->retried ? 1.f : 4.f);
     if (friendly(unit->GetCharacter(),player)!=unit || player->GetTeamNumber()!=o->team ||
-        now>=o->deadline || d2<=2.25f || (stalled && o->retried))
+        now>=o->deadline || d2<=(armor?12.25f:2.25f) || (stalled && o->retried))
     {
         LOG(LogRender, Inform, "Commander: order ended id=%u remaining=%.2f", o->id, sqrtf(d2));
         o->active=false;
@@ -75,9 +86,10 @@ bool Move(UnitController* bot)
         o->lastProgress=now;
         LOG(LogRender, Inform, "Commander: retry path id=%u",o->id);
     }
+    if (armor) bot->GetLowLevel().mExitVehicle=false;
     if (o->pending)
     {
-        if (o->retried && commanderUnit)
+        if (armor ? !o->retried : (o->retried && commanderUnit))
             bot->GetLowLevel().SetNavigator_GotoDirect(o->goal,false,false);
         else bot->GetLowLevel().SetNavigator_Goto(o->goal,nullptr,false,false);
         o->pending=false;
@@ -96,12 +108,26 @@ static bool issue(PblVector3 hit, int team)
         if (!o.active || selected.find(o.id)>=0) ++available;
     }
     if (!selected.count || available<selected.count) return false;
+    bool vehicles[Selection::capacity]{};
+    int tanks=0, foot=0, armor=0;
+    auto* player=NetGame::GetLocalPlayer(0);
+    for(int i=0;i<Character::sCharacterLimit;++i)
+    {
+        auto* c=Character::GetPtr(i);
+        if (!c->mVehicle) continue;
+        if (auto* u=friendly(c,player))
+        {
+            int k=selected.find(identity(u));
+            if (k>=0) { vehicles[k]=true; ++tanks; }
+        }
+    }
     for (int i=0;i<selected.count;i++)
     {
         Order* o=lookup(selected.ids[i]);
         if (!o) for (auto& slot:orders) if (!slot.active) {o=&slot; break;}
         if (!o) return false;
-        const auto pos=offset(i,selected.count);
+        const auto pos=vehicles[i]?formation(true,armor++,tanks,selected.count-tanks):
+                                    formation(false,foot++,tanks,selected.count-tanks);
         o->goal=hit;
         o->goal.x+=pos.x;
         o->goal.z+=pos.y;
@@ -208,7 +234,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         cursor.x=Clamp(cursor.x+mouse->m_dX,0.f,w-1);
         cursor.y=Clamp(cursor.y+mouse->m_dY,0.f,h-1);
     }
-    struct Candidate { unsigned id; Point pixel; };
+    struct Candidate { unsigned id; Point pixel; bool armor; };
     Candidate shown[96];
     int n=0;
     bool valid[Selection::capacity]{};
@@ -221,18 +247,17 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         if (slot>=0) valid[slot]=true;
         Point p;
         if (n<96 && project(camera,unit->GetMatrix().GetTranslation()+PblVector3(0,1,0),w,h,p))
-            shown[n++]={id,p};
+            shown[n++]={id,p,Character::GetPtr(i)->mVehicle!=nullptr};
     }
     for (int i=selected.count-1;i>=0;--i) if (!valid[i]) selected.remove(i);
 #ifdef BF2_COMMANDER_SMOKE
     buttons=0;
-    // Use the same button and placement paths as physical mouse input.
-    if (testStep>=300 && testStep<=550 && testStep%30==0 && testStep!=450)
-    {
-        cursor={w/2+24,h-108};
-        buttons=1;
-    }
-    if (testStep>=302 && testStep<=552 && testStep%30==2 && testStep!=452)
+    const bool moreArmor=testStep>=280 && testStep<=342 && (testStep-280)%30<=2;
+    const bool moreTroops=testStep>=370 && testStep<=402 && (testStep-370)%30<=2;
+    const bool armorTest=testStep==100 || testStep==102 || moreArmor;
+    if (testStep==100 || testStep==130 || ((moreArmor || moreTroops) && testStep%10==0))
+    { cursor={w/2+(armorTest?24.f:-120.f),h-108}; buttons=1; }
+    if (testStep==102 || testStep==132 || ((moreArmor || moreTroops) && testStep%10==2))
     {
         for(int y=2;y<=7;++y)
         {
@@ -240,12 +265,27 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
             {
                 cursor={w*x*.1f,h*y*.1f};
                 PblVector3 p;
-                if (terrain(camera,w,h,p) && Supply::allowedDrop(p,true))
+                if (terrain(camera,w,h,p) && Supply::allowedDrop(p,armorTest))
                 { buttons=1; break; }
             }
             if (buttons) break;
         }
     }
+    if (testStep==142 || testStep==143)
+        for (int i=0;i<n;++i) if (shown[i].armor && (GameObject*)fleet[0] &&
+            shown[i].id==fleet[0]->GetHandleId())
+        { cursor=shown[i].pixel; buttons=testStep==142?1:0; }
+    if (testStep==465)
+    {
+        int crew=0;
+        for(auto& h:fleet)
+        {
+            GameObject* obj=h;
+            if (obj && obj->IsAlive() && obj->GetControllable()->GetPilot()) ++crew;
+        }
+        LOG(LogRender,Inform,"C3.4 crewed=%d available infantry=%d",crew,available(player->GetTeamNumber()));
+    }
+    if (testStep==150) { cursor={w*.33f,h*.36f}; buttons=2; }
 #endif
     unsigned press=buttons&~lastButtons;
     unsigned release=lastButtons&~buttons;
@@ -261,7 +301,10 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     }
     if ((release&1) && dragging)
     {
-        const bool shift=keys->IsKeyDown(DIK_LSHIFT)||keys->IsKeyDown(DIK_RSHIFT);
+        bool shift=keys->IsKeyDown(DIK_LSHIFT)||keys->IsKeyDown(DIK_RSHIFT);
+#ifdef BF2_COMMANDER_SMOKE
+        shift=shift || testStep==143;
+#endif
         if (!shift) selected.count=0;
         if (anchor.squared(cursor)>36)
         {
@@ -289,8 +332,9 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         const bool picked=selected.find(item.id)>=0;
         if (picked) ui.color(80,255,110);
         else if (i==nearest) ui.color(255,234,96);
+        else if (item.armor) ui.color(255,155,60);
         else ui.color(100,210,255);
-        ui.marker(item.pixel,picked?10.f:i==nearest?8.f:4.f);
+        ui.marker(item.pixel,item.armor?(picked?18.f:14.f):picked?10.f:i==nearest?8.f:4.f);
         auto* o=picked?lookup(item.id):nullptr;
         Point dest;
         if (o && project(camera,o->goal,w,h,dest))

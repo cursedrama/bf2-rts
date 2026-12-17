@@ -3,7 +3,8 @@
 namespace Commander
 {
 static float Ground(float,float);
-constexpr int fleetLimit=4;
+static bool driver[rosterLimit];
+static unsigned newVehicle;
 static PblHandle<GameObject> fleet[fleetLimit];
 static unsigned serial;
 
@@ -64,6 +65,8 @@ int Capacity(int count)
 }
 void StartRoster()
 {
+    for (bool& role:driver) role=false;
+    newVehicle=0;
     firstExtra=Character::sCharacterLimit;
     endExtra=Character::sCharacterCount;
     if (NetGame::IsEnabled()) endExtra=firstExtra;
@@ -90,7 +93,7 @@ static bool reusable(Character* c,int team)
 {
     return c->GetTeamNumber()==team && !c->mUnit && !c->mRemote && !c->mVehicle && !c->IsPlayer();
 }
-static int available(int team)
+static int available(int team,bool crew=false)
 {
     if (team<1 || team>2) return 0;
     auto* t=Team::GetPtr(team);
@@ -98,9 +101,14 @@ static int available(int team)
     int n=endExtra-Character::sCharacterLimit;
     if (n<0) n=0;
     if (n>t->GetMemberLimit()-t->mMemberCount) n=t->GetMemberLimit()-t->mMemberCount;
+    int room=crew?fleetLimit:infantryLimit;
     for(int i=firstExtra;i<Character::sCharacterLimit && i<endExtra;++i)
-        if (reusable(Character::GetPtr(i),team)) ++n;
-    return n;
+    {
+        auto* c=Character::GetPtr(i);
+        if (reusable(c,team)) ++n;
+        else if (driver[i-firstExtra]==crew) --room;
+    }
+    return n<room?n:room;
 }
 namespace Supply
 {
@@ -156,7 +164,7 @@ static void notify(const char* text)
 
 static void reset()
 {
-    placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0;
+    newVehicle=0; placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0;
     heldKeys=0; until=0;
 }
 
@@ -176,6 +184,55 @@ static CommandPost* post(int index,int team)
     return obj && obj->IsAlive() && obj->GetTeam()==team && cp->CanTeamSpawnHere(team)?cp:nullptr;
 }
 
+static Character* spawnSoldier(int team,const PblVector3& target,bool crew)
+{
+    auto* t=Team::GetPtr(team);
+    if (!t || !t->mbAllowAISpawn || available(team,crew)<1 || EntitySoldier::sMemoryPool.IsFull()) return nullptr;
+    Character* c=nullptr;
+    for(int i=firstExtra;i<Character::sCharacterLimit && i<endExtra;++i)
+    {
+        auto* candidate=Character::GetPtr(i);
+        if (reusable(candidate,team)) { c=candidate; break; }
+    }
+    if (!c)
+    {
+        const int index=Character::sCharacterLimit;
+        if (index>=endExtra || index>=Character::sCharacterCount) return nullptr;
+        unsigned short name[64]={};
+        t->GenerateRandomName(name,team);
+        t->CreateCharacter(name,-1);
+        c=Character::GetPtr(index);
+        if (!c) return nullptr;
+        c->mTeamPtr=t;
+    }
+    c->mDelayTimer=0;
+    c->mOutOfBoundsTimer=-1;
+    c->mTakeoverFirstTime=false;
+    c->mCarriedFlagPtr=nullptr;
+    c->mCPHold=nullptr;
+    c->SelectClass(0);
+    AI::AIGoalManager::Instance()->ReassignIfNeeded(c);
+    PblMatrix transform;
+    transform.SetRotateY(0);
+    transform.SetTranslation(target+PblVector3(0,.2f,0));
+    c->Spawn(transform);
+    if (!c->mUnit) return nullptr;
+    driver[Character::GetIndex(c)-firstExtra]=crew;
+    return c;
+}
+
+static bool assignDriver(GameObject* obj,int team)
+{
+    auto* seat=obj->GetControllable();
+    if (!seat || !seat->IsPilotable() || seat->GetPilot()) return false;
+    auto* c=spawnSoldier(team,obj->GetMatrix()[3],true);
+    if (!c) return false;
+    auto* soldier=static_cast<EntitySoldier*>(c->mUnit->GetEntity());
+    if (!soldier->EnterControllable(seat) || seat->GetPilot()!=c->mUnit) return false;
+    LOG(LogRender,Inform,"C3.4 driver=%d vehicle=%u infantryFree=%d",Character::GetIndex(c),obj->GetHandleId(),available(team));
+    return true;
+}
+
 static void buildVehicle()
 {
     if (!vehicle.pending()) return;
@@ -185,6 +242,8 @@ static void buildVehicle()
     const auto* model=modelFor(team);
     if (!model || !fleetFree() || !allowedDrop(armorDrop,true))
     { vehicle.cancel(); notify("Vehicle site unavailable"); return; }
+    if (!available(team,true) || EntitySoldier::sMemoryPool.IsFull())
+    { vehicle.cancel(); notify("No driver available"); return; }
     auto* cls=EntityClass::Find(PblHash(model->name));
     EntityDesc desc;
     desc.mMatrix.SetTranslation(armorDrop);
@@ -210,7 +269,12 @@ static void buildVehicle()
     const auto pos=obj->GetMatrix()[3];
     LOG(LogRender,Inform,"C3.3 %s id=%u team=%d pos=%.1f %.1f %.1f free=%d",model->name,
         obj->GetHandleId(),team,pos.x,pos.y,pos.z,fleetFree());
-    notify("Vehicle deployed");
+    if (assignDriver(obj,team))
+    {
+        newVehicle=obj->GetHandleId();
+        notify("Driver ready");
+    }
+    else notify("Vehicle uncrewed");
 }
 
 static void request(bool armor,int team)
@@ -238,14 +302,7 @@ void Deploy()
 {
     using namespace Supply;
     buildVehicle();
-#ifdef BF2_COMMANDER_SMOKE
-    if (NetGame::GetTurnNumber()==430 && !fleetFree())
-    {
-        GameObject* obj=fleet[0];
-        if (obj) obj->SetCurHealth(0,true,nullptr);
-    }
-    if (NetGame::GetTurnNumber()==500) LOG(LogRender,Inform,"C3.3 free after loss=%d",fleetFree());
-#endif
+
     if (!infantry.pending()) return;
     const int team=infantry.team;
     if (!infantry.valid(localTeam(),GameLoop::GetMissionTime()) || GameLoop::IsGameOver())
@@ -260,35 +317,8 @@ void Deploy()
     {
         const auto target=slot(squadDrop,received,1.6f);
         if (!clearSite(target,.8f) || EntitySoldier::sMemoryPool.IsFull()) return;
-        Character* c=nullptr;
-        for(int i=firstExtra;i<Character::sCharacterLimit && i<endExtra;++i)
-        {
-            auto* candidate=Character::GetPtr(i);
-            if (reusable(candidate,team)) { c=candidate; break; }
-        }
-        if (!c)
-        {
-            const int index=Character::sCharacterLimit;
-            if (index>=endExtra || index>=Character::sCharacterCount) return;
-            unsigned short name[64]={};
-            t->GenerateRandomName(name,team);
-            t->CreateCharacter(name,-1);
-            c=Character::GetPtr(index);
-            if (!c) return;
-            c->mTeamPtr=t;
-        }
-        c->mDelayTimer=0;
-        c->mOutOfBoundsTimer=-1;
-        c->mTakeoverFirstTime=false;
-        c->mCarriedFlagPtr=nullptr;
-        c->mCPHold=nullptr;
-        c->SelectClass(0);
-        AI::AIGoalManager::Instance()->ReassignIfNeeded(c);
-        PblMatrix transform;
-        transform.SetRotateY(0);
-        transform.SetTranslation(target+PblVector3(0,.2f,0));
-        c->Spawn(transform);
-        if (!c->mUnit) return;
+        auto* c=spawnSoldier(team,target,false);
+        if (!c) return;
         recruits[received++]=c->mUnit->GetGameObject()->GetHandleId();
         infantry.delivered();
         LOG(LogRender,Inform,"C3.2 character=%d nativeAlive=%d extraAlive=%d free=%d",Character::GetIndex(c),

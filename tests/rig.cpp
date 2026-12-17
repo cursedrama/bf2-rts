@@ -21,10 +21,20 @@ int main()
     assert(!vehicle.pending());
     for(int i=0;i<4;++i) squad.delivered();
     assert(!squad.pending() && squad.remaining==0);
-    assert(extraCapacity(63,200)==12);
+    assert(extraCapacity(63,200)==16);
     assert(extraCapacity(593,100)==4);
     assert(extraCapacity(600,100)==0);
     assert(extraCapacity(100,3)==0);
+    for(int tanks=1;tanks<Selection::capacity;++tanks)
+    {
+        const int foot=Selection::capacity-tanks;
+        for(int i=0;i<tanks;++i)
+        {
+            Point a=formation(true,i,tanks,foot);
+            for(int j=0;j<i;++j) assert(a.squared(formation(true,j,tanks,foot))>=100);
+            for(int j=0;j<foot;++j) assert(a.squared(formation(false,j,tanks,foot))>=64);
+        }
+    }
     CommanderRig r;
     r.tilt(1000);
     assert(r.pitch == 1.48f);

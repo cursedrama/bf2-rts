@@ -45,4 +45,16 @@ inline Point offset(int index, int count)
     const int width=row==rows-1 ? count-row*columns : columns;
     return {3.f*(index%columns-(width-1)*0.5f), 3.f*(row-(rows-1)*0.5f)};
 }
+
+inline Point formation(bool vehicle,int index,int vehicles,int infantry)
+{
+    Point p=offset(index,vehicle?vehicles:infantry);
+    if (vehicle)
+    {
+        p.x*=3.5f; p.y*=3.5f;
+        if (infantry) p.y-=4.f+5.25f*(std::ceil(std::sqrt(float(vehicles)))-1);
+    }
+    else if (vehicles) p.y+=4.f+1.5f*(std::ceil(std::sqrt(float(infantry)))-1);
+    return p;
+}
 }

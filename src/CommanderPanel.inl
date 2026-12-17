@@ -105,6 +105,12 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     unsigned action=hot & ~heldKeys;
     heldKeys=hot;
     if (autoSelect) { autoSelect=false; selectRecruits(player); }
+    if (newVehicle)
+    {
+        selected.count=0;
+        selected.add(newVehicle);
+        newVehicle=0;
+    }
     const bool aiming=placing!=0;
     if (press&1)
     {
@@ -138,6 +144,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     {
         if (vehicle.pending()) notify("Already queued");
         else if (!modelFor(team)) notify("No supported vehicle loaded");
+        else if (!available(team,true)) notify("No driver available");
         else if (!fleetFree()) notify("Vehicle limit reached");
         else placing=2;
     }
@@ -148,9 +155,10 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         else { infantry.cancel(); vehicle.cancel(); notify("Queue cleared"); }
     }
     const auto* model=modelFor(team);
+    const int readyVehicles=fleetFree()<available(team,true)?fleetFree():available(team,true);
     if (placing)
     {
-        validDrop=!over && (placing==1 ? available(team)>=4 : model && fleetFree()) &&
+        validDrop=!over && (placing==1 ? available(team)>=4 : model && readyVehicles) &&
             terrain(camera,w,h,preview) && allowedDrop(preview,placing==2);
         if (!over && (press&1))
         {
@@ -162,7 +170,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     char caption[96],a[40],b[40];
     if (infantry.pending()) snprintf(a,sizeof(a),"I %d/4",received);
     else snprintf(a,sizeof(a),"I x4 (%d)",available(team));
-    if (model) snprintf(b,sizeof(b),"V Veh (%d)",fleetFree());
+    if (model) snprintf(b,sizeof(b),"V Veh (%d)",readyVehicles);
     else snprintf(b,sizeof(b),"V N/A");
     snprintf(caption,sizeof(caption),"SANDBOX   Vehicle   %s",model?model->label:"Unavailable");
     if (placing) snprintf(caption,sizeof(caption),"%s  %s  RMB cancel",
@@ -171,7 +179,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
 
     panel->row(0,caption,left,top,660,false,true);
     const char* names[]={"P Next CP",a,b,"R Select","X Cancel"};
-    const bool ready[]={true,!infantry.pending() && available(team)>=4,model && fleetFree() && !vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
+    const bool ready[]={true,!infantry.pending() && available(team)>=4,model && readyVehicles && !vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
     x=left;
     for(int i=0;i<5;i++)
     {
