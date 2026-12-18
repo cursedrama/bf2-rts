@@ -1,4 +1,8 @@
 #include "UiSystem.h"
+namespace UiSystem {
+    bool CommanderPointer(int,float,float,float,float,unsigned&);
+    void CommanderPressed(int,unsigned,bool);
+}
 #ifdef BF2_COMMANDER_SMOKE
 #include "Weapon.h"
 #endif
@@ -150,7 +154,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     {
         if (hud) hud->group.Enable(false);
         if (hostiles) hostiles->group.Enable(false);
-        if (panel) { panel->group.Enable(false); UiSystem::Show(panel->status,false); }
+        if (panel) { panel->resetPointer(); panel->group.Enable(false); UiSystem::Show(panel->status,false); }
         dragging=false;
         lastButtons=mouse->m_uiDownButtons;
         rig.held = toggle;
@@ -195,10 +199,11 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
 #ifdef BF2_COMMANDER_SMOKE
         if (step >= 475) { rig.tilt(1); rig.pan(dt, 1, 0, 2, step == 482 ? 120 : 0); }
 #else
-        if (mouse->m_uiDownButtons & 4) rig.tilt(float(mouse->m_dY));
+        const bool capture=panel && (panel->overHud || panel->captured);
+        if (!capture && (mouse->m_uiDownButtons & 4)) rig.tilt(float(mouse->m_dY));
         rig.pan(dt, keys->IsKeyDown(DIK_W) - keys->IsKeyDown(DIK_S),
                 keys->IsKeyDown(DIK_D) - keys->IsKeyDown(DIK_A),
-                (mouse->m_uiDownButtons & 4) ? float(mouse->m_dX) : 0.0f, mouse->m_dZ);
+                !capture && (mouse->m_uiDownButtons & 4) ? float(mouse->m_dX) : 0.0f, capture?0:mouse->m_dZ);
 #endif
     }
 #ifdef BF2_COMMANDER_SMOKE

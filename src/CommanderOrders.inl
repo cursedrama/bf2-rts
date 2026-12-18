@@ -406,7 +406,8 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         cursor={w/2,h/2};
         lastButtons=buttons;
     }
-    if (!(buttons&4))
+    if (!panel) panel=new SupplyPanel;
+    if (!(buttons&4) || panel->overHud || (panel->captured&4))
     {
         cursor.x=Clamp(cursor.x+mouse->m_dX,0.f,w-1);
         cursor.y=Clamp(cursor.y+mouse->m_dY,0.f,h-1);
@@ -441,6 +442,28 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     for (int i=selected.count-1;i>=0;--i) if (!valid[i]) selected.remove(i);
 #ifdef BF2_COMMANDER_SMOKE
     buttons=0;
+    if (testStep>=40 && testStep<=58)
+    {
+        const float dp=UiSystem::FrameScale();
+        cursor={dp*75,dp*72};
+        if (testStep>=44 && testStep<=47) cursor.x=dp*173;
+        if (testStep>=48 && testStep<=49) cursor.x=dp*365;
+        if (testStep>=50 && testStep<=51) cursor.x=dp*264;
+        if (testStep>=52 && testStep<=53) cursor.x=dp*365;
+        if (testStep==55 || testStep==56) cursor={w*.5f,h*.5f};
+        if (testStep<=54 && !(testStep%2)) buttons=1;
+        if (testStep==55) buttons=1;
+        if (testStep==57) buttons=2;
+    }
+    if (testStep>=160 && testStep<=164)
+    {
+        float dp=UiSystem::FrameScale();
+        cursor={dp*75,dp*36};
+        if (testStep==160) buttons=2;
+        if (testStep==162) buttons=1;
+        if (testStep==163) cursor={w*.5f,h*.5f};
+        if (testStep==164) LOG(LogRender,Inform,"C4.2 after capture selected=%d",selected.count);
+    }
     const bool moreArmor=testStep>=280 && testStep<=342 && (testStep-280)%30<=2;
     const bool moreTroops=testStep>=370 && testStep<=402 && (testStep-370)%30<=2;
     const bool armorTest=testStep==100 || testStep==102 || moreArmor;
@@ -518,11 +541,13 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     unsigned press=buttons&~lastButtons;
     unsigned release=lastButtons&~buttons;
     lastButtons=buttons;
-    const Pick ray=pickAt(camera,cursor,w,h);
+    bool blocked=false;
+    const unsigned clicked=panel->pointer(w,h,press,release,blocked);
+    const Pick ray=blocked?Pick{}:pickAt(camera,cursor,w,h);
     GameObject* pickedObject=ray.object;
     // A small tolerance for distant units only applies over open terrain.
     // A second ray must actually reach the candidate before accepting it.
-    if (ray.kind==COLL_TERRAIN && !Supply::placing && (!dragging || anchor.squared(cursor)<=36))
+    if (!blocked && ray.kind==COLL_TERRAIN && !Supply::placing && (!dragging || anchor.squared(cursor)<=36))
     {
         float best=25.f;
         auto snap=[&](Point pixel,GameObject* candidate)
@@ -539,7 +564,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     const bool attackable=targetable(pickedObject) &&
         player->GetTeamPtr()->GetAffiliation(pickedObject->GetTeam())<0 &&
         player->GetTeamPtr()->GetAffiliation(pickedObject->GetPerceivedTeam())<0;
-    if (supplyInput(camera,player,keys,w,h,press,release,testStep,targetable(pickedObject))) { press=release=0; dragging=false; }
+    if (supplyInput(camera,player,keys,w,h,press,release,testStep,targetable(pickedObject),blocked,clicked)) { press=release=0; dragging=false; }
     if (press&1) { anchor=cursor; dragging=true; }
     int nearest=-1;
     for(int i=0;i<n;i++) if (pickedObject==shown[i].obj) nearest=i;
@@ -616,7 +641,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         }
     }
     if (!Supply::placing) drawPosts(ui,camera,player->GetTeamNumber(),w,h);
-    else
+    else if (!blocked)
     {
         using namespace Supply;
         if (validDrop) ui.color(65,255,135);
@@ -641,7 +666,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         ui.marker(cursor,13);
     }
     if (dragging) { ui.color(85,250,165); ui.box(anchor,cursor); }
-    for (int pass=0; pass<3; ++pass)
+    for (int pass=0; !panel->overHud && pass<3; ++pass)
     {
         if (pass<2) ui.color(8,17,30);
         else if (feedbackUntil>now && rejected) ui.color(255,70,60);

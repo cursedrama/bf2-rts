@@ -8,6 +8,10 @@ Manual checks include repeated F6 toggles while bots fight, holding fire during 
 
 ## Scripted test results
 
+### C4.2
+
+The Kashyyyk smoke test clicks Catalogue twice, previews and cancels each reinforcement type, then drags off the strip. Both 1280×720 and 1600×900 runs completed 900 frames. At 1600×900 the five-unit selection survived a right-click on the status strip and a drag from the strip to terrain. A later ground order succeeded.
+
 ### C4.1
 
 Kashyyyk ran for 900 frames on both sides. Window captures confirmed the Republic strip with five selected units, eight free infantry slots and three free vehicles, and the CIS strip after soldier death. Use a window capture to inspect the final Direct3D overlay. The built-in screenshot omits it.

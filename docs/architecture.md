@@ -30,6 +30,6 @@ Click a numbered entry to start placement. Infantry names come from the mission 
 
 ## Commander status strip
 
-The read-only RmlUi document in **ui/commander.rml** uses **ui/commander.rcss** for styling. Running **node apply.mjs** stages both files in the sibling build's bin/Win64/Release/data/ui folder. Restart the game after staging style changes. No external images are needed.
+The RmlUi document in **ui/commander.rml** uses **ui/commander.rcss** for styling. Running **node apply.mjs** stages both files in the sibling build's bin/Win64/Release/data/ui folder. Restart the game after staging style changes. No external images are needed.
 
-The mission UI recognizes the bf2_commander table independently of the current menu. SupplyPanel opens the document, publishes changed values and closes it when leaving commander mode. The strip ignores pointer events. Production controls and selection still use the native interface and remain usable if RmlUi is unavailable.
+The mission UI recognizes the bf2_commander table independently of the current menu. SupplyPanel opens the document, publishes changed values and closes it when leaving commander mode. CommanderUi.inl uses the RmlUi layout to hit-test the in-game cursor. While the document is shown, the Windows pointer no longer drives menu hover. Pressing a button captures input until release, and only releasing on the same button triggers a command. The native catalogue and hotkeys remain usable if RmlUi is unavailable.

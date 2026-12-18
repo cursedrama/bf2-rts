@@ -34,6 +34,8 @@ You'll need 64-bit Windows and your own copy of *Star Wars Battlefront II (2005)
 
 ## Controls
 
+In commander view, use the top-left buttons to show or hide the **Catalogue**, place your last **Squad** or **Vehicle** choice, or **Cancel** placement. Drag off a button before releasing to abandon the click.
+
 | Input | Action |
 | --- | --- |
 | F6 | Toggle commander view from class selection or unscoped infantry |

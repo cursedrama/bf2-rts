@@ -7,12 +7,13 @@ body {
     color: #edfaff;
 }
 .strip {
+    pointer-events: auto;
     position: absolute;
     left: 18dp;
     top: 18dp;
     background-color: #071827e8;
     border-top: 2dp #55dff5;
-    padding: 6dp 0dp;
+    padding-top: 6dp;
     white-space: nowrap;
 }
 .cell {
@@ -33,4 +34,32 @@ body {
     font-size: 9dp;
     line-height: 13dp;
     color: #a3c5d8;
+}
+.actions {
+    display: block;
+    margin-top: 6dp;
+}
+.command {
+    display: inline-block;
+    width: 94dp;
+    text-align: center;
+    font-size: 11dp;
+    line-height: 28dp;
+    background-color: #16354c;
+    border-left: 1dp #426176;
+    pointer-events: auto;
+}
+#catalogue { width: 110dp; border-left: 0dp; }
+.command:hover { background-color: #287693; color: #ffffff; }
+.command:active { background-color: #68ecff; color: #071827; }
+#cancel:hover { background-color: #903d42; }
+#pointer {
+    display: none;
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    background-color: #ffffff;
+    border: 2px #092333;
+    border-radius: 5px;
+    pointer-events: none;
 }

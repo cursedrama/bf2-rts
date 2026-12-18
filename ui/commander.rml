@@ -8,6 +8,8 @@
   <div class="cell"><div class="label">SELECTED</div>{{v.selected}}</div>
   <div class="cell"><div class="label">TROOPS FREE</div>{{v.troops}}</div>
   <div class="cell"><div class="label">VEHICLES FREE</div>{{v.vehicles}}</div>
+  <div class="actions"><div class="command" id="catalogue">Catalogue</div><div class="command" id="squad">Squad</div><div class="command" id="vehicle">Vehicle</div><div class="command" id="cancel">Cancel</div></div>
 </div>
+<div id="pointer"></div>
 </body>
 </rml>

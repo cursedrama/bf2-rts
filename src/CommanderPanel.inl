@@ -38,6 +38,38 @@ struct SupplyPanel
     RedScreenGroupElement group;
     char text[rows][96]{};
     int status=0;
+    bool overHud=false;
+    unsigned captured=0,pressedAction=0;
+    void resetPointer()
+    {
+        UiSystem::CommanderPressed(status,pressedAction,false);
+        captured=pressedAction=0;
+        overHud=false;
+    }
+
+    unsigned pointer(float w,float h,unsigned press,unsigned release,bool& blocked)
+    {
+        unsigned hit=0,action=0;
+        overHud=status && UiSystem::CommanderPointer(status,cursor.x,cursor.y,w,h,hit);
+        if (overHud)
+        {
+            captured|=press;
+            if (press&1)
+            {
+                pressedAction=hit;
+                UiSystem::CommanderPressed(status,pressedAction,true);
+            }
+        }
+        blocked=overHud || captured;
+        if (release&1)
+        {
+            if (overHud && hit==pressedAction) action=hit;
+            UiSystem::CommanderPressed(status,pressedAction,false);
+            pressedAction=0;
+        }
+        captured&=~release;
+        return action;
+    }
     int lastSelected=-1,lastTroops=-1,lastVehicles=-1;
     const char* lastFaction=nullptr;
 
@@ -114,11 +146,11 @@ static SupplyPanel* panel;
 static bool consumedClick;
 
 static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,float w,float h,
-                        unsigned press,unsigned release,int testStep,bool overUnit)
+                        unsigned press,unsigned release,int testStep,bool overUnit,bool blocked,unsigned clicked)
 {
     using namespace Supply;
     int team=player->GetTeamNumber();
-    if (!panel) panel=new SupplyPanel;
+    if (blocked) { if (release&1) consumedClick=false; press=release=0; }
     panel->group.Enable(true);
     if (!post(chosen,team)) chosen=-1;
     float left=w*.5f-330, top=h-157;
@@ -138,7 +170,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     const int readyVehicles=fleetFree()<available(team,true)?fleetFree():available(team,true);
     const bool open=!folded && !placing;
     const float head=top-(open?132:33);
-    const bool over=cursor.inside({left,head},{left+660,top+64});
+    const bool over=blocked || cursor.inside({left,head},{left+660,top+64});
     int hover=-1;
     const float widths[]={134,150,132,124,108};
     float x=left;
@@ -151,7 +183,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         (keys->IsKeyDown(DIK_V)?4:0)|(keys->IsKeyDown(DIK_R)?8:0)|(keys->IsKeyDown(DIK_X)?16:0);
     if (keys->IsKeyDown(DIK_B)) hot|=32;
     for (int k=0;k<8;++k) if (keys->IsKeyDown(DIK_1+k)) hot|=64u<<k;
-    unsigned action=hot & ~heldKeys;
+    unsigned action=clicked | (hot & ~heldKeys);
     heldKeys=hot;
     if (autoSelect) { autoSelect=false; selectRecruits(player); }
     if (newVehicle)
@@ -192,7 +224,8 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     panel->row(7,size>6 && open?(page?"< Prev":"Next >"):"Squad x4",left+417,head,106,next && size>6 && open,size>6);
     panel->row(8,placing?"RMB Cancel":open?"B Hide":"B Catalogue",left+526,head,134,fold && !placing,true);
     if (open && next && (press&1) && size>6) page=1-page;
-    if (!placing && ((action&32) || (fold && (press&1)))) folded=!folded;
+    if (placing && (action&32)) { placing=0; folded=false; }
+    else if (!placing && ((action&32) || (fold && (press&1)))) folded=!folded;
     for(int k=0;k<8;++k)
     {
         const bool armor=k>=6;
@@ -286,8 +319,12 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         x+=widths[i]+3;
     }
     panel->updateStatus(factionName(side->GetSide()),selected.count,available(team),model?readyVehicles:0);
-    const bool captured=aiming || placing || consumedClick || (over && !dragging);
+    const bool captured=blocked || aiming || placing || consumedClick || (over && !dragging);
     if (release&1) consumedClick=false;
+#ifdef BF2_COMMANDER_SMOKE
+    if (testStep>=40 && testStep<=58)
+        LOG(LogRender,Inform,"C4.2 step=%d over=%d blocked=%d click=%u placing=%d folded=%d",testStep,panel->overHud,blocked,clicked,placing,folded);
+#endif
     return captured;
 }
 
