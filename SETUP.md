@@ -29,7 +29,7 @@ Setup creates **OpenSWBF2** beside **bf2-rts-main**. Keep them together. It edit
 
 Double-click **Play-Commander.bat** to start Kashyyyk. Choose a faction and press **F6** at soldier selection. Click an infantry name, move the cursor to open ground and left-click when the preview is green. Your new squad is selected automatically. Right-click open ground to move it. Press **F6** again to return to soldier selection.
 
-Use the same launcher next time. [See all controls](README.md#play).
+Use the same launcher next time. [See all controls](README.md#controls).
 
 ## If something goes wrong
 
