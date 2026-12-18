@@ -6,8 +6,6 @@
 
 **Command the battlefield. Fight on the front lines. Switch between both at any moment.**
 
-What if you could play *Star Wars Battlefront II* like *Empire at War*?
-
 BF2 RTS brings real-time strategy gameplay into the classic 2005 Battlefront II. Take command of your faction from above, deploy reinforcements, coordinate infantry and armored assaults, or jump straight into the action as a soldier.
 
 Everything happens on the same battlefield, in real time. Your troops keep fighting, your orders remain active, and the battle continues whether you're commanding from above or fighting alongside your army.
