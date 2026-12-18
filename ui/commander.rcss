@@ -11,7 +11,7 @@ body {
     position: absolute;
     left: 18dp;
     top: 18dp;
-    background-color: #071827e8;
+    background-color: #071827cc;
     border-top: 2dp #55dff5;
     padding-top: 6dp;
     white-space: nowrap;
@@ -80,7 +80,7 @@ body {
     bottom: 0dp;
     pointer-events: auto;
     padding: 8dp;
-    background-color: #071827f2;
+    background-color: #071827d6;
     border-top: 2dp #57d7ea;
 }
 #selection { left: 0dp; width: 198dp; }
