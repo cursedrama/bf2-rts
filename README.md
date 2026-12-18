@@ -92,8 +92,8 @@ Reinforcements currently operate in sandbox mode, with no resource costs or prod
 
 Thank you to the maintainers and contributors of these projects for sharing their work.
 
-- **[OpenSWBF2/OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2)** provides the engine, Windows build system and game data staging used by Commander. Setup downloads [revision 896dd36](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0).
+- **[OpenSWBF2/OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2)** provides the engine, Windows build system and game data staging used by bf2-rts. Setup downloads [revision 896dd36](https://github.com/OpenSWBF2/OpenSWBF2/tree/896dd36baaec71a6abbad7a366e8f38aeae9e6a0).
 - **[OpenSWBF2/swbf2decomp](https://github.com/OpenSWBF2/swbf2decomp)** and **[Gametoast/swbf2decomp](https://github.com/Gametoast/swbf2decomp)** provided the reconstruction work and Steam reference used in early research into player state and the game loop.
-- **[Empire Battlefront](https://github.com/cursedrama/empire-battlefront)** is the parent project where the cross-game experiments and commander prototype began.
+- **[Empire Battlefront](https://github.com/cursedrama/empire-battlefront)** is the parent project where the cross-game experiments and bf2-rts prototype began.
 
 Only the first repository is downloaded by setup. All game assets come from your own installation.
