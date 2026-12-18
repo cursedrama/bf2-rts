@@ -1,5 +1,9 @@
 # Star Wars Battlefront II — RTS
 
+> [!CAUTION]
+> **Work in progress**
+> BF2 RTS is still in active development. Expect bugs, unfinished features and changes to how the game plays.
+
 **Command the battlefield. Fight on the front lines. Switch between both at any moment.**
 
 What if you could play *Star Wars Battlefront II* like *Empire at War*?
@@ -19,8 +23,6 @@ Built on [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2), this project explo
 - **Dynamic reinforcements** — Deploy additional infantry and vehicles anywhere suitable on the battlefield.
 - **Faction-specific units** — Choose from your faction's available troops and vehicles.
 - **Persistent battlefield** — Return to third-person combat while your army continues following your orders.
-
-> **Work in progress** — BF2 RTS is an experimental, actively developed single-player project. Expect unfinished features, occasional bugs and plenty of changes along the way.
 
 ## Getting Started
 
