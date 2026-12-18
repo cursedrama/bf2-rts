@@ -47,9 +47,9 @@ async function setup(){
   run(process.execPath,[join(root,'apply.mjs'),engine],root);
   console.log('Building Commander...');
   run(msbuild,['BattlefrontII.vcxproj','/p:Platform=x64','/p:BuildProjectReferences=false',
-    '/p:TargetName=BF2CommanderC43','/p:SWBF2_NOSTAGE=true',...flags]);
+    '/p:TargetName=BF2CommanderFleet','/p:SWBF2_NOSTAGE=true',...flags]);
   const out=join(engine,'bin','Win64','Release');
-  for (const file of ['BF2CommanderC43.exe','data/_lvl_pc/mission.lvl'])
+  for (const file of ['BF2CommanderFleet.exe','data/_lvl_pc/mission.lvl'])
     if (!existsSync(join(out,file))) throw Error('Missing output '+file);
 }
 setup().catch(error=>{console.error(error.message);process.exitCode=1;});

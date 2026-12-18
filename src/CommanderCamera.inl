@@ -21,6 +21,8 @@ namespace UiSystem {
 #include "TeamManager.h"
 #include "CommandPostManager.h"
 #include "EntityHover.h"
+#include "EntityWalker.h"
+#include "EntityFlyer.h"
 #include "LoadUtil.h"
 #include "StringDB.h"
 #include "RedEngineFL/Interface/RedTextElement.h"
@@ -42,6 +44,7 @@ extern bool gAppActive;
 namespace Commander
 {
 static CommanderRig rig;
+bool InCommanderView() { return rig.active; }
 static Controllable* deployment;
 bool Detached()
 {

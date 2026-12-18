@@ -8,20 +8,94 @@ static unsigned newVehicle;
 static PblHandle<GameObject> fleet[fleetLimit];
 static unsigned serial;
 
+struct Model { Team::Side side; const char* name; const char* label; float radius; };
+static const Model models[]={
+    {Team::side_Republic,"rep_hover_fightertank","TX-130",4.f},
+    {Team::side_Republic,"rep_hover_barcspeeder","BARC",4.f},
+    {Team::side_Republic,"rep_walk_oneman_atst","AT-RT",4.f},
+    {Team::side_Republic,"rep_walk_atte","AT-TE",9.f},
+    {Team::side_Republic,"rep_fly_gunship","LAAT/i",6.f},
+    {Team::side_Republic,"rep_fly_gunship_sc","LAAT/i transport",6.f},
+    {Team::side_Republic,"rep_fly_arc170fighter_sc","ARC-170",6.f},
+    {Team::side_Republic,"rep_fly_vwing","V-wing",6.f},
+    {Team::side_Republic,"rep_fly_jedifighter_sc","Jedi starfighter",6.f},
+    {Team::side_Republic,"rep_fly_anakinstarfighter_sc","Anakin fighter",6.f},
+    {Team::side_CIS,"cis_hover_aat","AAT",4.f},
+    {Team::side_CIS,"cis_hover_stap","STAP",4.f},
+    {Team::side_CIS,"cis_tread_hailfire","Hailfire",4.f},
+    {Team::side_CIS,"cis_tread_snailtank","Tank droid",4.f},
+    {Team::side_CIS,"cis_walk_spider","Spider droid",4.f},
+    {Team::side_CIS,"cis_walk_spiderkas","Spider (Kashyyyk)",4.f},
+    {Team::side_CIS,"cis_fly_droidfighter_sc","Vulture",6.f},
+    {Team::side_CIS,"cis_fly_tridroidfighter","Tri-fighter",6.f},
+    {Team::side_CIS,"cis_fly_greviousfighter","Belbullab",6.f},
+    {Team::side_CIS,"cis_fly_maf","MAF",6.f},
+    {Team::side_CIS,"cis_fly_droidgunship","Droid gunship",6.f},
+    {Team::side_Empire,"imp_hover_fightertank","TX-130T",4.f},
+    {Team::side_Empire,"imp_hover_speederbike","Speeder bike",4.f},
+    {Team::side_Empire,"imp_walk_atst","AT-ST",4.f},
+    {Team::side_Empire,"imp_walk_atat","AT-AT",10.f},
+    {Team::side_Empire,"imp_walk_atst_jungle","AT-ST jungle",4.f},
+    {Team::side_Empire,"imp_walk_atst_snow","AT-ST snow",4.f},
+    {Team::side_Empire,"imp_fly_tiefighter_sc","TIE fighter",6.f},
+    {Team::side_Empire,"imp_fly_tiebomber_sc","TIE bomber",6.f},
+    {Team::side_Empire,"imp_fly_tieinterceptor","TIE interceptor",6.f},
+    {Team::side_Empire,"imp_fly_trooptrans","Shuttle",6.f},
+    {Team::side_Alliance,"all_hover_combatspeeder","Combat speeder",4.f},
+    {Team::side_Alliance,"all_hover_bos_combatspeeder","Bothan speeder",4.f},
+    {Team::side_Alliance,"all_walk_tauntaun","Tauntaun",4.f},
+    {Team::side_Alliance,"all_fly_snowspeeder","Snowspeeder",6.f},
+    {Team::side_Alliance,"all_fly_xwing_sc","X-wing",6.f},
+    {Team::side_Alliance,"all_fly_ywing_sc","Y-wing",6.f},
+    {Team::side_Alliance,"all_fly_awing","A-wing",6.f},
+    {Team::side_Alliance,"all_fly_gunship_sc","Transport",6.f},
+};
+
+static bool loaded(const Model& m)
+{
+    auto* cls=EntityClass::Find(PblHash(m.name));
+    if (!cls || !(cls->IsRtti(EntityHoverClass::rttiHashEntityHoverClass) ||
+                   cls->IsRtti(EntityWalkerClass::rttiHashEntityWalkerClass) ||
+                   cls->IsRtti(EntityFlyerClass::rttiHashEntityFlyerClass))) return false;
+    // Some retail classes (e.g. Jedi fighter) exist without geometry. Build dereferences both pointers.
+    auto* model=static_cast<EntityGeometryClass*>(cls)->mModel;
+    return model && model->_mModel;
+}
+
 void VehiclePools()
 {
     if (NetGame::IsEnabled()) return;
     for (auto& h:fleet) h=nullptr;
     serial=0;
-    // Geonosis Conquest omits the Republic tank from ScriptInit's side list.
-    const char* tank="rep_hover_fightertank";
-    const unsigned hash=PblHash(tank);
-    if (!_stricmp(GameLoop::mMissionScript,"geo1c_con") && !EntityClass::Find(hash))
-        LoadUtil::ReadDataFile("SIDE\\rep.lvl",nullptr,0,&hash,1,&tank);
-    // ScriptInit has assigned the map's pool sizes. Preserve those allocations.
-    for (auto label:{"EntityHover","MountedTurret","PassengerSlot","Aimer"})
-        if (auto* pool=MemoryPool::Find(label))
-            pool->SetCount(pool->GetCount()+fleetLimit*(!strcmp(label,"EntityHover")?1:2));
+    for (int team=1;team<=2;team++)
+    {
+        auto* t=Team::GetPtr(team);
+        if (!t) continue;
+        const char* names[sizeof(models)/sizeof(Model)]={};
+        unsigned hashes[sizeof(models)/sizeof(Model)]={};
+        unsigned count=0;
+        for (const auto& m:models)
+        {
+            if (t->GetSide()!=m.side || EntityClass::Find(PblHash(m.name))) continue;
+            names[count]=m.name;
+            hashes[count++]=PblHash(m.name);
+        }
+        if (count)
+        {
+            char path[24];
+            snprintf(path,sizeof(path),"SIDE\\%.3s.lvl",names[0]);
+            LoadUtil::ReadDataFile(path,nullptr,0,hashes,count,names);
+        }
+    }
+    // Reserve the worst-case three leg pairs and four blends per walker.
+    const struct { const char* name; int count; } pools[]={
+        {"EntityHover",1},{"EntityWalker",1},{"CommandWalker",1},{"EntityFlyer",1},
+        {"CommandFlyer",1},{"WalkerLegPair",3},{"WalkerBlend",4},{"WalkerBlendUnit",12},
+        {"MountedTurret",6},{"PassengerSlot",10},{"Aimer",8}
+    };
+    for (auto& entry:pools)
+        if (auto* pool=MemoryPool::Find(entry.name))
+            pool->SetCount(pool->GetCount()+fleetLimit*entry.count);
 }
 
 static int fleetFree()
@@ -35,26 +109,12 @@ static int fleetFree()
     return n;
 }
 
-struct Model { Team::Side side; const char* name; const char* label; };
 static const Model* modelFor(int team,int index)
 {
-    static const Model models[]={
-        {Team::side_Republic,"rep_hover_fightertank","TX-130"},
-        {Team::side_Republic,"rep_hover_barcspeeder","BARC"},
-        {Team::side_CIS,"cis_hover_aat","AAT"},
-        {Team::side_CIS,"cis_hover_stap","STAP"},
-        {Team::side_Empire,"imp_hover_fightertank","TX-130T"},
-        {Team::side_Empire,"imp_hover_speederbike","Speeder"},
-        {Team::side_Alliance,"all_hover_combatspeeder","Speeder"}
-    };
     auto* t=Team::GetPtr(team);
     if (!t) return nullptr;
     for (const auto& m:models)
-    {
-        if (m.side!=t->GetSide()) continue;
-        auto* cls=EntityClass::Find(PblHash(m.name));
-        if (cls && cls->IsRtti(EntityHoverClass::rttiHashEntityHoverClass) && index--==0) return &m;
-    }
+        if (m.side==t->GetSide() && loaded(m) && index--==0) return &m;
     return nullptr;
 }
 // The engine stores characters and statistics in parallel, fixed-size arrays.
@@ -114,7 +174,8 @@ namespace Supply
 {
 static Request infantry, vehicle;
 static int squadChoice, vehicleChoice, catalogueTeam, page;
-static bool folded;
+static bool folded=true, vehiclesOnly;
+static int vehiclePage;
 
 static bool isInfantry(Team* t,int index)
 {
@@ -157,12 +218,12 @@ static bool clearSite(const PblVector3& p,float radius)
     return !CollisionManager::GetObjectsInRange(p+PblVector3(0,1,0),radius,obj,1,nullptr,0x3a);
 }
 
-static bool allowedDrop(PblVector3 p,bool armor)
+static bool allowedDrop(PblVector3 p,bool armor,float radius=4.f)
 {
-    if (!clearSite(p,armor?4.f:.8f)) return false;
+    if (!clearSite(p,armor?radius:.8f)) return false;
     for(int i=0;i<4;++i)
     {
-        auto q=slot(p,i,armor?4.f:1.6f);
+        auto q=slot(p,i,armor?radius:1.6f);
         if (fabsf(q.y-p.y)>(armor?1.25f:.8f) || !clearSite(q,.8f)) return false;
     }
     return true;
@@ -185,7 +246,7 @@ static void notify(const char* text)
 static void reset()
 {
     newVehicle=0; placing=0; autoSelect=false; infantry={}; vehicle={}; chosen=-1; received=0;
-    heldKeys=0; until=0; catalogueTeam=0; folded=false; page=0;
+    heldKeys=0; until=0; catalogueTeam=0; folded=true; vehiclesOnly=false; vehiclePage=page=0;
 }
 
 static int localTeam()
@@ -260,7 +321,7 @@ static void buildVehicle()
     if (!vehicle.valid(localTeam(),GameLoop::GetMissionTime()) || GameLoop::IsGameOver())
     { vehicle.cancel(); notify("Vehicle request expired"); return; }
     const auto* model=modelFor(team,vehicle.choice);
-    if (!model || !fleetFree() || !allowedDrop(armorDrop,true))
+    if (!model || !loaded(*model) || !fleetFree() || !allowedDrop(armorDrop,true,model->radius))
     { vehicle.cancel(); notify("Vehicle site unavailable"); return; }
     if (!available(team,true) || EntitySoldier::sMemoryPool.IsFull())
     { vehicle.cancel(); notify("No driver available"); return; }
@@ -269,7 +330,7 @@ static void buildVehicle()
     desc.mMatrix.SetTranslation(armorDrop);
     char name[40];
     do {
-        snprintf(name,sizeof(name),"commander_hover_%u",++serial);
+        snprintf(name,sizeof(name),"commander_vehicle_%u",++serial);
         desc.mNameId=PblHash(name);
     } while (EntityEx::Find(desc.mNameId));
     StringDB::Store(desc.mNameId,name);
@@ -291,8 +352,8 @@ static void buildVehicle()
         obj->GetHandleId(),team,pos.x,pos.y,pos.z,fleetFree());
     if (assignDriver(obj,team))
     {
-        newVehicle=obj->GetHandleId();
-        notify("Driver ready");
+        if (obj->IsRtti(EntityFlyer::rttiHashEntityFlyer)) notify("Aircraft deployed - AI pilot");
+        else { newVehicle=obj->GetHandleId(); notify("Driver ready"); }
     }
     else notify("Vehicle uncrewed");
 }
@@ -321,6 +382,34 @@ static void request(bool armor,int team)
 void Deploy()
 {
     using namespace Supply;
+#ifdef BF2_COMMANDER_SMOKE
+    char batch[12]={};
+    const DWORD length=GetEnvironmentVariableA("BF2_RTS_FLEET_BATCH",batch,sizeof(batch));
+    if (length && length<sizeof(batch) && atoi(batch)>=0 && atoi(batch)<16)
+    {
+        static int frame=0;
+        const int team=localTeam();
+        if (frame==24 && team) for (const auto& m:models) if (m.side==Team::GetPtr(team)->GetSide()) LOG(LogRender,Inform,"Roster %s loaded=%d",m.name,loaded(m));
+        if (team && ++frame>=25 && frame<=85 && (frame-25)%20==0)
+        {
+            int index=atoi(batch)+(frame-25)/20;
+            if (const auto* m=modelFor(team,index))
+            {
+                LOG(LogRender,Inform,"Test build %d %s",index,m->name);
+                for(int i=0;i<625;i++)
+                {
+                    int j=(i*47+index*101)%625;
+                    PblVector3 p(float(j%25-12)*16,0,float(j/25-12)*16);
+                    p.y=Ground(p.x,p.z);
+                    if (!allowedDrop(p,true,m->radius)) continue;
+                    armorDrop=p;
+                    vehicle.begin(team,1,GameLoop::GetMissionTime(),index);
+                    break;
+                }
+            }
+        }
+    }
+#endif
     buildVehicle();
 
     if (!infantry.pending()) return;

@@ -34,6 +34,8 @@ You'll need 64-bit Windows and your own copy of *Star Wars Battlefront II (2005)
 
 ## Controls
 
+Tooltips default to **Off**. In General Options, choose **Auto** for soldier-view tips or **On** to allow tips in commander view too.
+
 In commander view, use the top-left buttons to show or hide the **Catalogue**, place your last **Squad** or **Vehicle** choice, or **Cancel** placement. Drag off a button before releasing to abandon the click.
 
 | Input | Action |
@@ -43,15 +45,16 @@ In commander view, use the top-left buttons to show or hide the **Catalogue**, p
 | Mouse wheel | Zoom from 12 to 145 world units |
 | Middle mouse + horizontal drag | Rotate the camera |
 | Middle mouse + vertical drag | Tilt between about 24 and 85 degrees |
-| Left click / drag | Select a friendly soldier or AI-driven hover vehicle / box select up to 12 |
+| Left click / drag | Select a friendly soldier or AI-driven ground vehicle / box select up to 12 |
 | Shift + click / drag | Toggle one unit / add a group |
 | Left click empty space | Clear selection |
 | Right click an enemy | Focus fire on the marked soldier or vehicle |
 | Right click open ground | Send selected bots to separate spots around the clicked point |
 | P / click a friendly diamond | Cycle and center on a friendly post / select it in place |
 | B | Show or hide the production catalogue |
-| 1–6 | Choose an infantry class on the current page and place a squad of four |
-| 7–8 | Choose a loaded faction vehicle with a driver |
+| H | Open Vehicles or return to Squads |
+| N | Change catalogue page when available |
+| 1–8 | Choose a numbered entry on the current page |
 | I | Repeat the last infantry choice |
 | V | Repeat the last vehicle choice |
 | R | Select surviving eligible soldiers from the latest request |
@@ -63,18 +66,31 @@ Select a unit to see its class and health. For groups, the panel shows infantry 
 
 ## Reinforcements
 
-Build your army directly from the commander interface. Press **B** to open the reinforcement catalogue if it's hidden.
+The reinforcement catalogue starts collapsed. Press **B** or click **Catalogue** to open it.
 
 | Unit | Deployment | Capacity |
 |---|---|---|
 | Infantry | Squads of 4 soldiers | Up to 12 additional soldiers |
 | Vehicles | Individual vehicles with AI drivers | Up to 4 additional vehicles |
 
+**Vehicle roster**
+
+Press **H** to see your faction's vehicles. Use **N** or click the page number to see more. The squad tab retains two vehicle shortcuts. Press **V** to repeat your last vehicle choice.
+
+| Faction | Vehicles tested on Kashyyyk |
+|---|---|
+| Republic | TX-130, BARC, AT-RT, AT-TE, two LAAT/i variants, ARC-170, V-wing, Anakin's fighter |
+| CIS | AAT, STAP, Hailfire, tank droid, two spider walkers, Vulture, tri-fighter, Belbullab, MAF, droid gunship |
+| Rebel Alliance | Two combat speeders, Tauntaun, snowspeeder, X-wing, Y-wing, A-wing, transport |
+| Empire | TX-130T, speeder bike, three AT-ST variants, AT-AT, TIE fighter, bomber, interceptor, shuttle |
+
+Run **Play-Commander.bat gcw** for the Rebel Alliance and Empire on Kashyyyk. Use a wide, flat clearing for heavy walkers and aircraft. Aircraft use native AI and may struggle on ground maps without flight paths.
+
 **How to deploy**
 
 1. Click a numbered infantry or vehicle entry in the bottom catalogue. The catalogue folds away during placement.
 2. Move your cursor over open ground. 🟢 Green means you can deploy. 🔴 Red means the spot is blocked.
-3. Left-click to deploy or right-click to cancel. Your new units are automatically selected and ready for orders.
+3. Left-click to deploy or right-click to cancel. New infantry and crewed ground vehicles are selected automatically. Aircraft operate independently.
 
 Reinforcements currently operate in sandbox mode, with no resource costs or production timers. Available units depend on your faction and map.
 

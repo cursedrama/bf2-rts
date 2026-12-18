@@ -8,6 +8,10 @@ Manual checks include repeated F6 toggles while bots fight, holding fire during 
 
 ## Scripted test results
 
+### Faction vehicles
+
+For a smoke build, set BF2_RTS_FLEET_BATCH to 0, 4 or 8 to try up to four consecutive vehicles at open sites. Use BF2_RTS_TEST_SIDE2=1 for the opposing team. On Kashyyyk Conquest, spawn and pilot assignment succeeded for 9 Republic, 11 CIS, 8 Rebel and 10 Imperial models across both eras. This checks creation and seating. Aircraft navigation and combat were not verified for every class. The UI test opened Vehicles, changed pages, deployed an AT-RT and returned to the squad tab.
+
 ### C4.3
 
 Kashyyyk completed 900 frames for the Republic at 1280×720 and CIS at 1600×900. The scripted pointer selected the second infantry class and a supported vehicle from the RmlUi catalogue. The Republic capture showed four infantry and one vehicle attacking. The CIS single-unit capture showed an Assault Droid and its health. Right-clicking the selection panel and dragging from it onto terrain preserved both groups.
@@ -47,3 +51,9 @@ The C3 scripted Kashyyyk check requested infantry on turn 326 and a vehicle on 3
 For C2, an isolated build with BF2_COMMANDER_SMOKE defined ran an idle soldier through a scripted 601-frame Geonosis test. One selected bot went from 11.73 to 1.50 units away. A box selected six friendlies and all six received paths on the next turn. Four reached their slots, two retried and timed out near a building. The camera returned to chase mode on frame 210 while movement continued. The interactive build uses the physical F6 key. See bin/Win64/Release/c4-play.log for Commander transitions.
 
 [Manual build](build.md) · [Architecture](architecture.md) · [Back to README](../README.md)
+
+## Windowed Alt regression
+
+In a visible match, tap and release Alt while moving, then try Alt with Space. Confirm that the game continues advancing without another click or keypress. Test Alt+Tab and Alt+F4 separately. The commander build suppresses keyboard menu activation (including F10 and Alt+Space) while leaving DirectInput bindings intact.
+
+A targeted window-message test on Kashyyyk entered Windows menu mode before the fix and stayed out of it after the fix. The 900-frame run completed. This test exercises the window procedure independently of the soldier animation.

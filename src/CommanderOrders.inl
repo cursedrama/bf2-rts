@@ -33,7 +33,7 @@ static Controllable* friendly(Character* who, Character* local)
         auto* obj=seat->GetGameObject();
         if (!obj || !obj->IsAlive() || obj->GetControllable()!=seat ||
             seat->GetPilot()!=who->mUnit || obj->GetTeam()!=local->GetTeamNumber() ||
-            !obj->IsRtti(EntityHover::rttiHashEntityHover) || !UnitControllerPtr(seat)) return nullptr;
+            !(obj->IsRtti(EntityHover::rttiHashEntityHover) || obj->IsRtti(EntityWalker::rttiHashEntityWalker)) || !UnitControllerPtr(seat)) return nullptr;
         return seat;
     }
     auto* unit=who->mUnit;
@@ -195,7 +195,7 @@ bool Move(UnitController* bot)
         o->best=distance;
         o->lastProgress=now;
     }
-    const bool armor=unit->GetGameObject()->IsRtti(EntityHover::rttiHashEntityHover);
+    const bool armor=unit->GetGameObject()->IsRtti(EntityHover::rttiHashEntityHover) || unit->GetGameObject()->IsRtti(EntityWalker::rttiHashEntityWalker);
     const bool commanderUnit=Extra(unit->GetCharacter());
     const float range=armor?45.f:25.f;
     const bool hold=o->focus && !lost && o->visible && distance<range+(o->holding?5.f:0.f);
@@ -455,6 +455,13 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         if (testStep==55) buttons=1;
         if (testStep==57) buttons=2;
     }
+    // Open the initially collapsed catalogue before testing class and vehicle picks.
+    if (testStep==62 || testStep==63)
+    {
+        const float dp=UiSystem::FrameScale();
+        cursor=panel->status?Point{75*dp,72*dp}:Point{w/2+250,h-175};
+        buttons=testStep==62?1:0;
+    }
     if (testStep>=160 && testStep<=164)
     {
         float dp=UiSystem::FrameScale();
@@ -476,6 +483,12 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     const bool moreArmor=testStep>=280 && testStep<=342 && (testStep-280)%30<=2;
     const bool moreTroops=testStep>=370 && testStep<=402 && (testStep-370)%30<=2;
     const bool armorTest=testStep==100 || testStep==102 || moreArmor;
+    if (((testStep>=68 && testStep<=69) || (testStep>=86 && testStep<=87) || (testStep>=90 && testStep<=91) || (testStep>=114 && testStep<=115)) && panel->status)
+    {
+        const float dp=UiSystem::FrameScale();
+        cursor={w/2+(testStep<70?155.f:testStep>=114?-42.f:330.f)*dp,h-205*dp};
+        if (!(testStep%2)) buttons=1;
+    }
     if (testStep==100 || testStep==130 || ((moreArmor || moreTroops) && testStep%10==0))
     { cursor={w/2+(armorTest?24.f:-120.f),h-108}; buttons=1; }
     if (testStep==100 && modelFor(player->GetTeamNumber(),1)) cursor={w/2+155,h-176};
@@ -484,7 +497,7 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     {
         const float dp=UiSystem::FrameScale();
         cursor={w*.5f+(armorTest?110.f:10.f)*dp,h-40*dp};
-        if (testStep==100) cursor={w*.5f+(modelFor(player->GetTeamNumber(),1)?242.f:-18.f)*dp,h-101*dp};
+        if (testStep==100) cursor={w*.5f+280*dp,h-173*dp};
         if (testStep==130) cursor={w*.5f+111*dp,h-173*dp};
     }
     if (testStep==102 || testStep==132 || ((moreArmor || moreTroops) && testStep%10==2))
@@ -677,7 +690,8 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
             bool visible=true;
             for(int i=0;i<4;i++)
             {
-                const auto pos=slot(target,i,placing==2?4.f:1.6f);
+                const auto* model=modelFor(player->GetTeamNumber(),vehicleChoice);
+                const auto pos=slot(target,i,placing==2 && model?model->radius:1.6f);
                 if (!project(camera,pos,w,h,p[i])) { visible=false; continue; }
                 if (placing==1) { ui.marker(p[i],5); ui.lines.MovePen(p[i].x,p[i].y-5); ui.lines.DrawLine(p[i].x,p[i].y-12); }
             }

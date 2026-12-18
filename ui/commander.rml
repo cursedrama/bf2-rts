@@ -11,7 +11,7 @@
   <div class="actions"><div class="command" id="catalogue">Catalogue</div><div class="command" id="squad">Squad</div><div class="command" id="vehicle">Vehicle</div><div class="command" id="cancel">Cancel</div></div>
 </div>
 <div id="dock">
-  <div id="selection" class="panel">
+  <div id="selection" class="panel" data-class-closed="!v.selected">
     <div class="heading">FIELD SELECTION</div>
     <div id="unitname">{{v.unitname}}</div>
     <div class="detail">{{v.composition}}</div>
@@ -21,7 +21,7 @@
   </div>
   <div id="production" class="panel">
     <div id="drawer" data-class-closed="!v.expanded">
-      <div class="heading">REINFORCEMENTS   /   SQUADS OF 4</div>
+      <div class="tabs"><div id="infantry" class="tab" data-class-chosen="!v.garage">Squads of 4</div><div id="garage" class="tab" data-class-chosen="v.garage">H   Vehicles</div></div>
       <div id="page" data-class-closed="!v.pages">{{v.page}}</div>
       <div class="line"><div id="item1" class="tile" data-class-chosen="v.chosen1" data-class-dim="!v.ready1"><span>1</span>{{v.item1}}</div><div id="item2" class="tile" data-class-chosen="v.chosen2" data-class-dim="!v.ready2"><span>2</span>{{v.item2}}</div><div id="item3" class="tile" data-class-chosen="v.chosen3" data-class-dim="!v.ready3"><span>3</span>{{v.item3}}</div></div>
       <div class="line"><div id="item4" class="tile" data-class-chosen="v.chosen4" data-class-dim="!v.ready4"><span>4</span>{{v.item4}}</div><div id="item5" class="tile" data-class-chosen="v.chosen5" data-class-dim="!v.ready5"><span>5</span>{{v.item5}}</div><div id="item6" class="tile" data-class-chosen="v.chosen6" data-class-dim="!v.ready6"><span>6</span>{{v.item6}}</div></div>

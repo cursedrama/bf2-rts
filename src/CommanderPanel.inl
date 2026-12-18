@@ -222,12 +222,15 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     {
         catalogueTeam=team;
         squadChoice=size?classes[0]:-1;
-        vehicleChoice=page=placing=0;
+        vehiclesOnly=false; vehiclePage=vehicleChoice=page=placing=0;
         received=0;
     }
     if (!isInfantry(side,squadChoice)) squadChoice=size?classes[0]:-1;
     if (page*6>=size) page=0;
     const int readyVehicles=fleetFree()<available(team,true)?fleetFree():available(team,true);
+    int vehicleCount=0;
+    while (modelFor(team,vehicleCount)) ++vehicleCount;
+    if (vehiclePage*8>=vehicleCount) vehiclePage=0;
     const bool open=!folded && !placing;
     const float head=top-(open?132:33);
     const bool over=blocked || (native && cursor.inside({left,head},{left+660,top+64}));
@@ -246,8 +249,11 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     if (clicked==32768) clicked=2;
     if (clicked==65536) clicked=4;
     if (clicked==131072) clicked=16;
+    if (keys->IsKeyDown(DIK_H)) hot|=1048576;
+    if (keys->IsKeyDown(DIK_N)) hot|=16384;
     unsigned action=clicked | (hot & ~heldKeys);
     heldKeys=hot;
+    if (action&1048576) action|=(vehiclesOnly && open)?524288:262144;
     if (autoSelect) { autoSelect=false; selectRecruits(player); }
     if (newVehicle)
     {
@@ -277,6 +283,14 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         }
     }
 
+    if (action&(262144|524288))
+    {
+        vehiclesOnly=(action&262144)!=0;
+        folded=false;
+        placing=0;
+    }
+    const bool more=vehiclesOnly?vehicleCount>8:size>6;
+    int& currentPage=vehiclesOnly?vehiclePage:page;
     // Retain the original controls only when the RmlUi document could not open.
     if (native) for(int i=6;i<SupplyPanel::rows;++i) panel->show(i,false);
     char title[80];
@@ -284,21 +298,21 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     panel->row(6,title,left,head,414,false,true);
     bool next=cursor.inside({left+417,head},{left+523,head+30});
     bool fold=cursor.inside({left+526,head},{left+660,head+30});
-    panel->row(7,size>6 && open?(page?"< Prev":"Next >"):"Squad x4",left+417,head,106,next && size>6 && open,size>6);
+    panel->row(7,more && open?(currentPage?"< Prev":"Next >"):vehiclesOnly?"Vehicles":"Squad x4",left+417,head,106,next && more && open,more);
     panel->row(8,placing?"RMB Cancel":open?"B Hide":"B Catalogue",left+526,head,134,fold && !placing,true);
-    if (open && ((native && next && (press&1)) || clicked==16384) && size>6) page=1-page;
+    if (open && ((native && next && (press&1)) || (action&16384)) && more) currentPage=1-currentPage;
     if (placing && (action&32)) { placing=0; folded=false; }
     else if (!placing && ((action&32) || (native && fold && (press&1)))) folded=!folded;
     for(int k=0;k<8;++k)
     {
-        const bool armor=k>=6;
-        const int index=armor?k-6:page*6+k;
+        const bool armor=vehiclesOnly || k>=6;
+        const int index=vehiclesOnly?vehiclePage*8+k:armor?k-6:page*6+k;
         const auto* item=armor?modelFor(team,index):nullptr;
         const int cls=!armor && index<size?classes[index]:-1;
         const bool exists=armor?item!=nullptr:cls>=0;
         const bool ready=exists && (armor?readyVehicles && !vehicle.pending():available(team)>=4 && !infantry.pending());
-        const float width=armor?328.f:218.f;
-        const float px=left+(armor?(k-6)*331.f:(k%3)*221.f);
+        const float width=k>=6?328.f:218.f;
+        const float px=left+(k>=6?(k-6)*331.f:(k%3)*221.f);
         const float py=head+33*(1+k/3);
         const bool inside=native && open && cursor.inside({px,py},{px+width,py+30});
         if (exists && ((action&(64u<<k)) || (inside && (press&1))))
@@ -320,7 +334,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
                 UiSystem::SetText(panel->status,key,side->GetClassPtr(cls)->mLabel);
             else if (item)
             {
-                snprintf(label,sizeof(label),"%s   + driver",item->label);
+                snprintf(label,sizeof(label),"%s",item->label);
                 panel->set(key,label);
             }
             else panel->set(key,exists?label+3:"Unavailable");
@@ -370,7 +384,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     if (placing)
     {
         validDrop=!over && (placing==1 ? available(team)>=4 : model && readyVehicles) &&
-            terrain(camera,w,h,preview) && allowedDrop(preview,placing==2);
+            terrain(camera,w,h,preview) && allowedDrop(preview,placing==2,model?model->radius:4.f);
         if (!over && (press&1))
         {
             consumedClick=true;
@@ -397,8 +411,9 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     {
         int doc=panel->status;
         UiSystem::SetBool(doc,"expanded",!folded && !placing);
-        UiSystem::SetBool(doc,"pages",size>6);
-        panel->set("page",page?"Previous":"Next");
+        UiSystem::SetBool(doc,"pages",more);
+        UiSystem::SetBool(doc,"garage",vehiclesOnly);
+        panel->set("page",currentPage?"<  2 / 2":"1 / 2  >");
         if (infantry.pending() && !placing)
             snprintf(caption,sizeof(caption),"Deploying squad   %d / 4",received);
         panel->set("notice",caption);
@@ -417,6 +432,8 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     const bool captured=blocked || aiming || placing || consumedClick || (over && !dragging);
     if (release&1) consumedClick=false;
 #ifdef BF2_COMMANDER_SMOKE
+    if (testStep>=68 && testStep<=115 && (clicked || testStep==74))
+        LOG(LogRender,Inform,"Fleet tab step=%d action=%u garage=%d page=%d count=%d",testStep,clicked,vehiclesOnly,vehiclePage,vehicleCount);
     if (testStep>=40 && testStep<=58)
         LOG(LogRender,Inform,"C4.2 step=%d over=%d blocked=%d click=%u placing=%d folded=%d",testStep,panel->overHud,blocked,clicked,placing,folded);
 #endif
