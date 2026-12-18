@@ -16,6 +16,7 @@ Built on [OpenSWBF2](https://github.com/OpenSWBF2/OpenSWBF2), this project explo
 
 - **RTS & TPS gameplay** — Switch perspectives instantly with F6.
 - **Commander camera** — Freely navigate, rotate, tilt and zoom across the battlefield.
+- **Live command summary** — Track your faction, selected units and free reinforcement slots at a glance.
 - **Unit selection** — Select individual soldiers, vehicles or entire groups.
 - **Tactical orders** — Move your troops, coordinate assaults and focus fire on enemy targets.
 - **Dynamic reinforcements** — Deploy additional infantry and vehicles anywhere suitable on the battlefield.

@@ -27,3 +27,9 @@ Newly crewed vehicles are selected automatically. Large orange squares mark frie
 Click a numbered entry to start placement. Infantry names come from the mission roster, excluding heroes and non-soldier classes. Only supported hover models loaded for your faction appear. Capacity counts reflect free slots. Production uses sandbox rules without credits or build timers. Run **Play-Commander.bat geo** for Geonosis Conquest, where the mod loads the Republic fighter tank from your local side data during mission setup.
 
 [Manual build](build.md) · [Testing](testing.md) · [Back to README](../README.md)
+
+## Commander status strip
+
+The read-only RmlUi document in **ui/commander.rml** uses **ui/commander.rcss** for styling. Running **node apply.mjs** stages both files in the sibling build's bin/Win64/Release/data/ui folder. Restart the game after staging style changes. No external images are needed.
+
+The mission UI recognizes the bf2_commander table independently of the current menu. SupplyPanel opens the document, publishes changed values and closes it when leaving commander mode. The strip ignores pointer events. Production controls and selection still use the native interface and remain usable if RmlUi is unavailable.

@@ -8,6 +8,10 @@ Manual checks include repeated F6 toggles while bots fight, holding fire during 
 
 ## Scripted test results
 
+### C4.1
+
+Kashyyyk ran for 900 frames on both sides. Window captures confirmed the Republic strip with five selected units, eight free infantry slots and three free vehicles, and the CIS strip after soldier death. Use a window capture to inspect the final Direct3D overlay. The built-in screenshot omits it.
+
 ### C4
 
 On Kashyyyk, the Republic catalogue test deployed a BARC speeder and four Heavy Troopers. The CIS test deployed a STAP and four Assault Droids. Both runs completed successfully.

@@ -37,6 +37,26 @@ struct SupplyPanel
     RedTextElement labels[rows];
     RedScreenGroupElement group;
     char text[rows][96]{};
+    int status=0;
+    int lastSelected=-1,lastTroops=-1,lastVehicles=-1;
+    const char* lastFaction=nullptr;
+
+    void updateStatus(const char* faction,int count,int troops,int vehicles)
+    {
+        if (!status) return;
+        if (lastFaction!=faction)
+        {
+            unsigned short name[24]={};
+            for(int i=0;faction[i] && i<23;i++) name[i]=(unsigned char)faction[i];
+            UiSystem::SetText(status,"faction",name);
+            lastFaction=faction;
+        }
+        if (lastSelected!=count) UiSystem::SetNumber(status,"selected",count);
+        if (lastTroops!=troops) UiSystem::SetNumber(status,"troops",troops);
+        if (lastVehicles!=vehicles) UiSystem::SetNumber(status,"vehicles",vehicles);
+        lastSelected=count; lastTroops=troops; lastVehicles=vehicles;
+        UiSystem::Show(status,true);
+    }
     SupplyPanel()
     {
         group.Enable(true);
@@ -54,9 +74,12 @@ struct SupplyPanel
             group.AddElement(&back[i]);
         }
         group.AddToRedScreen();
+        status=UiSystem::Open("commander.rml","bf2_commander");
+        LOG(LogRender,Inform,"Commander status document=%d",status);
     }
     ~SupplyPanel()
     {
+        if (status) UiSystem::Close(status);
         group.RemoveFromRedScreen();
         for(int i=0;i<rows;i++)
         {
@@ -262,6 +285,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         panel->row(i+1,names[i],x,top+33,widths[i],hover==i,ready[i]);
         x+=widths[i]+3;
     }
+    panel->updateStatus(factionName(side->GetSide()),selected.count,available(team),model?readyVehicles:0);
     const bool captured=aiming || placing || consumedClick || (over && !dragging);
     if (release&1) consumedClick=false;
     return captured;

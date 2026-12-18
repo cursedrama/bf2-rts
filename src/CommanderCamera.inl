@@ -1,3 +1,4 @@
+#include "UiSystem.h"
 #ifdef BF2_COMMANDER_SMOKE
 #include "Weapon.h"
 #endif
@@ -127,7 +128,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     if (allowed && dt > 0) ++step;
     if (step==100 || step==509 || step==520 || step==610 || step==790 || step==830)
         LOG(LogRender,Inform,"C3.7 step=%d active=%d soldier=%d display=%d",step,rig.active,unit!=nullptr,display && display->mVisible);
-    if (step==13 || step==580) RedScreenShot::TakeScreenShot();
+    if (step==13 || step==580 || step==155 || step==790) RedScreenShot::TakeScreenShot();
     if (step==585 && picking && detached)
     {
         display->mMode=SpawnDisplay::eFINISHED;
@@ -149,7 +150,7 @@ void Update(RedCamera* camera, float dt, bool chase, bool scoped)
     {
         if (hud) hud->group.Enable(false);
         if (hostiles) hostiles->group.Enable(false);
-        if (panel) panel->group.Enable(false);
+        if (panel) { panel->group.Enable(false); UiSystem::Show(panel->status,false); }
         dragging=false;
         lastButtons=mouse->m_uiDownButtons;
         rig.held = toggle;
