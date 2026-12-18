@@ -28,8 +28,10 @@ Click a numbered entry to start placement. Infantry names come from the mission 
 
 [Manual build](build.md) · [Testing](testing.md) · [Back to README](../README.md)
 
-## Commander status strip
+## Commander HUD
 
 The RmlUi document in **ui/commander.rml** uses **ui/commander.rcss** for styling. Running **node apply.mjs** stages both files in the sibling build's bin/Win64/Release/data/ui folder. Restart the game after staging style changes. No external images are needed.
 
-The mission UI recognizes the bf2_commander table independently of the current menu. SupplyPanel opens the document, publishes changed values and closes it when leaving commander mode. CommanderUi.inl uses the RmlUi layout to hit-test the in-game cursor. While the document is shown, the Windows pointer no longer drives menu hover. Pressing a button captures input until release, and only releasing on the same button triggers a command. The native catalogue and hotkeys remain usable if RmlUi is unavailable.
+The mission UI recognizes the bf2_commander table independently of the current menu. SupplyPanel opens the document, publishes changed values and closes it when leaving commander mode. CommanderUi.inl uses the RmlUi layout to hit-test the in-game cursor. While the document is shown, the Windows pointer no longer drives menu hover. Pressing a button captures input until release, and only releasing on the same button triggers a command. The bottom dock uses the same action routing as the strip. The catalogue shows six infantry classes per page and up to two supported hover vehicles. The native catalogue is initialized only if opening the RmlUi document fails. Keyboard shortcuts remain available in either mode.
+
+Selection details come from living friendly units. Health is the mean of each selected unit's health fraction, so a vehicle and an infantry unit have equal weight. Moving and attacking counts reflect active commander orders.

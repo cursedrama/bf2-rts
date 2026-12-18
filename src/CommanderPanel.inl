@@ -89,8 +89,68 @@ struct SupplyPanel
         lastSelected=count; lastTroops=troops; lastVehicles=vehicles;
         UiSystem::Show(status,true);
     }
+    void set(const char* key,const char* value)
+    {
+        unsigned short buf[128]={};
+        for (int i=0;value[i] && i<127;i++) buf[i]=(unsigned char)value[i];
+        UiSystem::SetText(status,key,buf);
+    }
+
+    void selection(Character* player)
+    {
+        if (!status) return;
+        int units=0,armor=0,attacking=0,moving=0;
+        float total=0;
+        const unsigned short* name=nullptr;
+        for (int i=0;i<Character::sCharacterLimit && units<selected.count;i++)
+        {
+            auto* c=Character::GetPtr(i);
+            auto* unit=friendly(c,player);
+            if (!unit || selected.find(identity(unit))<0) continue;
+            GameObject* obj=unit->GetGameObject();
+            name=obj->GetGameObjectClass()->mLabel;
+            if (c->mVehicle) ++armor;
+            if (obj->GetMaxHealth()>0)
+                total+=Clamp(obj->mCurHealth/obj->GetMaxHealth(),0.f,1.f);
+            if (auto* order=lookup(identity(unit)))
+            {
+                if (order->focus) ++attacking;
+                else ++moving;
+            }
+            ++units;
+        }
+        int hp=units?int(total*100/units+.5f):0;
+        UiSystem::SetNumber(status,"health",hp);
+        UiSystem::SetBool(status,"low",hp<35);
+        if (!units)
+        {
+            set("unitname","No units selected");
+            set("composition","Click a friendly unit");
+            set("condition","Drag to select a group");
+            set("orders","Shift + click to add units");
+            return;
+        }
+        char buf[80];
+        if (units==1 && name && *name) UiSystem::SetText(status,"unitname",name);
+        else
+        {
+            snprintf(buf,sizeof(buf),"%d selected",units);
+            set("unitname",buf);
+        }
+        snprintf(buf,sizeof(buf),"Infantry   %d      Vehicles   %d",units-armor,armor);
+        set("composition",buf);
+        snprintf(buf,sizeof(buf),"%s   %d%%",units==1?"Health":"Average health",hp);
+        set("condition",buf);
+        if (attacking || moving) snprintf(buf,sizeof(buf),"Moving   %d      Attacking   %d",moving,attacking);
+        else snprintf(buf,sizeof(buf),"Right-click to move or attack");
+        set("orders",buf);
+    }
+
     SupplyPanel()
     {
+        status=UiSystem::Open("commander.rml","bf2_commander");
+        LOG(LogRender,Inform,"Commander status document=%d",status);
+        if (status) return;
         group.Enable(true);
         group.SetZOrder(0);
         for(int i=0;i<rows;i++)
@@ -106,12 +166,10 @@ struct SupplyPanel
             group.AddElement(&back[i]);
         }
         group.AddToRedScreen();
-        status=UiSystem::Open("commander.rml","bf2_commander");
-        LOG(LogRender,Inform,"Commander status document=%d",status);
     }
     ~SupplyPanel()
     {
-        if (status) UiSystem::Close(status);
+        if (status) { UiSystem::Close(status); return; }
         group.RemoveFromRedScreen();
         for(int i=0;i<rows;i++)
         {
@@ -126,6 +184,7 @@ struct SupplyPanel
     }
     void row(int i,const char* label,float x,float y,float width,bool hover,bool ready)
     {
+        if (status) return;
         show(i,true);
         if (strcmp(text[i],label))
         {
@@ -151,7 +210,8 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     using namespace Supply;
     int team=player->GetTeamNumber();
     if (blocked) { if (release&1) consumedClick=false; press=release=0; }
-    panel->group.Enable(true);
+    const bool native=!panel->status;
+    if (native) panel->group.Enable(true);
     if (!post(chosen,team)) chosen=-1;
     float left=w*.5f-330, top=h-157;
     auto* side=player->GetTeamPtr();
@@ -170,7 +230,7 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     const int readyVehicles=fleetFree()<available(team,true)?fleetFree():available(team,true);
     const bool open=!folded && !placing;
     const float head=top-(open?132:33);
-    const bool over=blocked || cursor.inside({left,head},{left+660,top+64});
+    const bool over=blocked || (native && cursor.inside({left,head},{left+660,top+64}));
     int hover=-1;
     const float widths[]={134,150,132,124,108};
     float x=left;
@@ -183,6 +243,9 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         (keys->IsKeyDown(DIK_V)?4:0)|(keys->IsKeyDown(DIK_R)?8:0)|(keys->IsKeyDown(DIK_X)?16:0);
     if (keys->IsKeyDown(DIK_B)) hot|=32;
     for (int k=0;k<8;++k) if (keys->IsKeyDown(DIK_1+k)) hot|=64u<<k;
+    if (clicked==32768) clicked=2;
+    if (clicked==65536) clicked=4;
+    if (clicked==131072) clicked=16;
     unsigned action=clicked | (hot & ~heldKeys);
     heldKeys=hot;
     if (autoSelect) { autoSelect=false; selectRecruits(player); }
@@ -214,8 +277,8 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         }
     }
 
-    // Native text controls only. The drawer folds away during placement.
-    for(int i=6;i<SupplyPanel::rows;++i) panel->show(i,false);
+    // Retain the original controls only when the RmlUi document could not open.
+    if (native) for(int i=6;i<SupplyPanel::rows;++i) panel->show(i,false);
     char title[80];
     snprintf(title,sizeof(title),"%s    %d infantry    %d vehicles",factionName(side->GetSide()),available(team),modelFor(team,0)?readyVehicles:0);
     panel->row(6,title,left,head,414,false,true);
@@ -223,9 +286,9 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     bool fold=cursor.inside({left+526,head},{left+660,head+30});
     panel->row(7,size>6 && open?(page?"< Prev":"Next >"):"Squad x4",left+417,head,106,next && size>6 && open,size>6);
     panel->row(8,placing?"RMB Cancel":open?"B Hide":"B Catalogue",left+526,head,134,fold && !placing,true);
-    if (open && next && (press&1) && size>6) page=1-page;
+    if (open && ((native && next && (press&1)) || clicked==16384) && size>6) page=1-page;
     if (placing && (action&32)) { placing=0; folded=false; }
-    else if (!placing && ((action&32) || (fold && (press&1)))) folded=!folded;
+    else if (!placing && ((action&32) || (native && fold && (press&1)))) folded=!folded;
     for(int k=0;k<8;++k)
     {
         const bool armor=k>=6;
@@ -237,18 +300,36 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
         const float width=armor?328.f:218.f;
         const float px=left+(armor?(k-6)*331.f:(k%3)*221.f);
         const float py=head+33*(1+k/3);
-        const bool inside=open && cursor.inside({px,py},{px+width,py+30});
+        const bool inside=native && open && cursor.inside({px,py},{px+width,py+30});
         if (exists && ((action&(64u<<k)) || (inside && (press&1))))
         {
             if (armor) { vehicleChoice=index; action|=4; }
             else { squadChoice=cls; action|=2; }
         }
-        if (!open) continue;
+        if (native && !open) continue;
         char label[64];
         const bool current=armor?vehicleChoice==index:squadChoice==cls;
         if (!exists) snprintf(label,sizeof(label),"%s",armor && !index?"No vehicle loaded":"");
         else if (armor) snprintf(label,sizeof(label),"%d  %s   + driver",k+1,item->label);
         else snprintf(label,sizeof(label),"%d  Infantry %d",k+1,cls+1);
+        if (!native)
+        {
+            char key[16];
+            snprintf(key,sizeof(key),"item%d",k+1);
+            if (cls>=0 && side->GetClassPtr(cls)->mLabel)
+                UiSystem::SetText(panel->status,key,side->GetClassPtr(cls)->mLabel);
+            else if (item)
+            {
+                snprintf(label,sizeof(label),"%s   + driver",item->label);
+                panel->set(key,label);
+            }
+            else panel->set(key,exists?label+3:"Unavailable");
+            snprintf(key,sizeof(key),"chosen%d",k+1);
+            UiSystem::SetBool(panel->status,key,current && exists);
+            snprintf(key,sizeof(key),"ready%d",k+1);
+            UiSystem::SetBool(panel->status,key,ready);
+            continue;
+        }
         const int row=9+k;
         panel->row(row,label,px,py,width,inside || (current && exists),ready);
         auto& text=panel->labels[row];
@@ -312,13 +393,27 @@ static bool supplyInput(RedCamera* camera,Character* player,RedKeyboard* keys,fl
     panel->row(0,caption,left,top,660,false,true);
     const char* names[]={"P Next CP",a,b,"R Select","X Cancel"};
     const bool ready[]={true,size && !infantry.pending() && available(team)>=4,model && readyVehicles && !vehicle.pending(),received>0,placing||infantry.pending()||vehicle.pending()};
+    if (!native)
+    {
+        int doc=panel->status;
+        UiSystem::SetBool(doc,"expanded",!folded && !placing);
+        UiSystem::SetBool(doc,"pages",size>6);
+        panel->set("page",page?"Previous":"Next");
+        if (infantry.pending() && !placing)
+            snprintf(caption,sizeof(caption),"Deploying squad   %d / 4",received);
+        panel->set("notice",caption);
+        UiSystem::SetBool(doc,"squadready",ready[1]);
+        UiSystem::SetBool(doc,"motorready",ready[2]);
+        UiSystem::SetBool(doc,"recruits",ready[3]);
+        UiSystem::SetBool(doc,"cancel",ready[4]);
+    }
     x=left;
     for(int i=0;i<5;i++)
     {
         panel->row(i+1,names[i],x,top+33,widths[i],hover==i,ready[i]);
         x+=widths[i]+3;
     }
-    panel->updateStatus(factionName(side->GetSide()),selected.count,available(team),model?readyVehicles:0);
+
     const bool captured=blocked || aiming || placing || consumedClick || (over && !dragging);
     if (release&1) consumedClick=false;
 #ifdef BF2_COMMANDER_SMOKE

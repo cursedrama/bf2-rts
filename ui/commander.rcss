@@ -63,3 +63,79 @@ body {
     border-radius: 5px;
     pointer-events: none;
 }
+
+/* Bottom dock. Only the visible panels capture the battlefield pointer. */
+#dock {
+    position: absolute;
+    bottom: 14dp;
+    left: 50%;
+    margin-left: -380dp;
+    width: 760dp;
+    pointer-events: none;
+    white-space: nowrap;
+    font-size: 11dp;
+}
+.panel {
+    position: absolute;
+    bottom: 0dp;
+    pointer-events: auto;
+    padding: 8dp;
+    background-color: #071827f2;
+    border-top: 2dp #57d7ea;
+}
+#selection { left: 0dp; width: 198dp; }
+#production { right: 0dp; width: 522dp; }
+.heading {
+    display: block;
+    color: #7ee8ff;
+    font-size: 10dp;
+    line-height: 23dp;
+    letter-spacing: 1dp;
+}
+#unitname {
+    display: block;
+    font-size: 15dp;
+    line-height: 26dp;
+    overflow: hidden;
+}
+.detail { display: block; line-height: 19dp; color: #bad4e5; }
+.track { display: block; background-color: #233c4e; margin: 6dp 0dp; height: 5dp; }
+#health { display: block; background-color: #54e2af; height: 5dp; }
+#health.low { background-color: #ff9169; }
+#orders {
+    display: block;
+    line-height: 24dp;
+    color: #ffe2a1;
+    border-top: 1dp #325067;
+    margin-top: 5dp;
+}
+.line { display: block; height: 36dp; }
+.tile, .key, #page {
+    display: inline-block;
+    width: 166dp;
+    height: 32dp;
+    line-height: 32dp;
+    margin: 2dp;
+    background-color: #17364b;
+    border-left: 3dp #476982;
+    overflow: hidden;
+    vertical-align: top;
+}
+.tile span { color: #80d9f2; padding: 0dp 9dp; pointer-events: none; }
+.armor { width: 253dp; background-color: #22384b; }
+.key { width: 97dp; text-align: center; }
+.chosen { background-color: #155164; border-left-color: #73f1ff; }
+.tile:hover, .key:hover, #page:hover { background-color: #287693; border-left-color: #ccfaff; }
+.tile:active, .key:active, #page:active { background-color: #65e2ff; color: #081522; }
+.dim { opacity: 0.48; }
+#notice { display: block; line-height: 25dp; color: #c4e5f9; padding-left: 5dp; }
+#page {
+    position: absolute;
+    right: 8dp;
+    top: 6dp;
+    width: 88dp;
+    height: 20dp;
+    text-align: center;
+    line-height: 20dp;
+}
+#drawer.closed, #page.closed { display: none; }

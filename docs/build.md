@@ -14,12 +14,12 @@ Set-Location ../bf2-rts
 node apply.mjs
 if ($LASTEXITCODE) { throw 'Integration failed' }
 Set-Location ../OpenSWBF2
-MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC42 /p:SWBF2_NOSTAGE=true @flags
+MSBuild.exe BattlefrontII.vcxproj /p:Platform=x64 /p:BuildProjectReferences=false /p:TargetName=BF2CommanderC43 /p:SWBF2_NOSTAGE=true @flags
 if ($LASTEXITCODE) { throw 'Commander build failed' }
 Set-Location ../bf2-rts
 .\Play-Commander.bat
 ~~~
 
-The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC42.exe beside the baseline. Neither executable belongs in the retail folder.
+The flags above reproduce the local VS 2019 toolset. With upstream's recommended VS 2022 and SDK 10.0.26100.0, keep only the Configuration flag in $flags. The baseline stages retail data using directory junctions. Keep SWBF2_VENDOR_X64 unset for offline play. The second build reuses that staging and writes BF2CommanderC43.exe beside the baseline. Neither executable belongs in the retail folder.
 
 [Architecture](architecture.md) · [Testing](testing.md) · [Back to README](../README.md)

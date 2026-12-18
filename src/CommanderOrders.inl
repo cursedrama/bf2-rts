@@ -464,6 +464,15 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         if (testStep==163) cursor={w*.5f,h*.5f};
         if (testStep==164) LOG(LogRender,Inform,"C4.2 after capture selected=%d",selected.count);
     }
+    if (testStep>=166 && testStep<=170)
+    {
+        float dp=UiSystem::FrameScale();
+        cursor={w*.5f-270*dp,h-90*dp};
+        if (testStep==166) buttons=2;
+        if (testStep==168) buttons=1;
+        if (testStep==169) cursor={w*.5f,h*.5f};
+        if (testStep==170) LOG(LogRender,Inform,"C4.3 after dock capture selected=%d",selected.count);
+    }
     const bool moreArmor=testStep>=280 && testStep<=342 && (testStep-280)%30<=2;
     const bool moreTroops=testStep>=370 && testStep<=402 && (testStep-370)%30<=2;
     const bool armorTest=testStep==100 || testStep==102 || moreArmor;
@@ -471,6 +480,13 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
     { cursor={w/2+(armorTest?24.f:-120.f),h-108}; buttons=1; }
     if (testStep==100 && modelFor(player->GetTeamNumber(),1)) cursor={w/2+155,h-176};
     if (testStep==130) cursor={w/2,h-241};
+    if (panel->status && (buttons&1) && (testStep==100 || testStep==130 || moreArmor || moreTroops))
+    {
+        const float dp=UiSystem::FrameScale();
+        cursor={w*.5f+(armorTest?110.f:10.f)*dp,h-40*dp};
+        if (testStep==100) cursor={w*.5f+(modelFor(player->GetTeamNumber(),1)?242.f:-18.f)*dp,h-101*dp};
+        if (testStep==130) cursor={w*.5f+111*dp,h-173*dp};
+    }
     if (testStep==102 || testStep==132 || ((moreArmor || moreTroops) && testStep%10==2))
     {
         for(int y=2;y<=7;++y)
@@ -507,14 +523,14 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
             { cursor=p; buttons=2; clicked=true; break; }
         }
     }
-    if (testStep==410 || testStep==411)
+    if (testStep==410 || testStep==411 || testStep==470 || testStep==471)
     {
         for(int i=0;i<n;++i)
         {
             if (shown[i].armor || shown[i].pixel.y>=h-160 ||
                 pickAt(camera,shown[i].pixel,w,h).object!=shown[i].obj) continue;
             cursor=shown[i].pixel;
-            buttons=testStep==410?1:0;
+            buttons=(testStep==410 || testStep==470)?1:0;
             break;
         }
     }
@@ -614,6 +630,14 @@ static void interact(RedCamera* camera, Character* player, RedMouse* mouse, RedK
         LOG(LogRender,Inform,"C3.8 command rejected=%d hitY=%.1f",rejected,ray.point.y);
 #endif
         feedbackUntil=now+.45f;
+    }
+    if (panel->status)
+    {
+        const int team=player->GetTeamNumber();
+        const int freeHull=fleetFree(),freeCrew=available(team,true);
+        panel->updateStatus(Supply::factionName(player->GetTeamPtr()->GetSide()),selected.count,available(team),
+            modelFor(team,0)?(freeHull<freeCrew?freeHull:freeCrew):0);
+        panel->selection(player);
     }
     auto& ui=*hud;
     ui.group.Enable(true);

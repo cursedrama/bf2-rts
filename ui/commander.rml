@@ -10,6 +10,27 @@
   <div class="cell"><div class="label">VEHICLES FREE</div>{{v.vehicles}}</div>
   <div class="actions"><div class="command" id="catalogue">Catalogue</div><div class="command" id="squad">Squad</div><div class="command" id="vehicle">Vehicle</div><div class="command" id="cancel">Cancel</div></div>
 </div>
+<div id="dock">
+  <div id="selection" class="panel">
+    <div class="heading">FIELD SELECTION</div>
+    <div id="unitname">{{v.unitname}}</div>
+    <div class="detail">{{v.composition}}</div>
+    <div class="track"><div id="health" data-class-low="v.low" data-style-width="(v.health * 1) + '%'"></div></div>
+    <div class="detail">{{v.condition}}</div>
+    <div id="orders">{{v.orders}}</div>
+  </div>
+  <div id="production" class="panel">
+    <div id="drawer" data-class-closed="!v.expanded">
+      <div class="heading">REINFORCEMENTS   /   SQUADS OF 4</div>
+      <div id="page" data-class-closed="!v.pages">{{v.page}}</div>
+      <div class="line"><div id="item1" class="tile" data-class-chosen="v.chosen1" data-class-dim="!v.ready1"><span>1</span>{{v.item1}}</div><div id="item2" class="tile" data-class-chosen="v.chosen2" data-class-dim="!v.ready2"><span>2</span>{{v.item2}}</div><div id="item3" class="tile" data-class-chosen="v.chosen3" data-class-dim="!v.ready3"><span>3</span>{{v.item3}}</div></div>
+      <div class="line"><div id="item4" class="tile" data-class-chosen="v.chosen4" data-class-dim="!v.ready4"><span>4</span>{{v.item4}}</div><div id="item5" class="tile" data-class-chosen="v.chosen5" data-class-dim="!v.ready5"><span>5</span>{{v.item5}}</div><div id="item6" class="tile" data-class-chosen="v.chosen6" data-class-dim="!v.ready6"><span>6</span>{{v.item6}}</div></div>
+      <div class="line"><div id="item7" class="tile armor" data-class-chosen="v.chosen7" data-class-dim="!v.ready7"><span>7</span>{{v.item7}}</div><div id="item8" class="tile armor" data-class-chosen="v.chosen8" data-class-dim="!v.ready8"><span>8</span>{{v.item8}}</div></div>
+    </div>
+    <div id="notice">{{v.notice}}</div>
+    <div class="line"><div id="post" class="key">P   Next post</div><div id="repeat" class="key" data-class-dim="!v.squadready">I   Squad</div><div id="motor" class="key" data-class-dim="!v.motorready">V   Vehicle</div><div id="recruits" class="key" data-class-dim="!v.recruits">R   Last squad</div><div id="stop" class="key" data-class-dim="!v.cancel">X   Cancel</div></div>
+  </div>
+</div>
 <div id="pointer"></div>
 </body>
 </rml>

@@ -57,6 +57,10 @@ In commander view, use the top-left buttons to show or hide the **Catalogue**, p
 | R | Select surviving eligible soldiers from the latest request |
 | X | Cancel placement, otherwise clear both pending requests |
 
+### Reading the bottom panel
+
+Select a unit to see its class and health. For groups, the panel shows infantry and vehicle counts, average health, and how many units are moving or attacking. Use **Last squad** to select the survivors of your latest squad deployment.
+
 ## Reinforcements
 
 Build your army directly from the commander interface. Press **B** to open the reinforcement catalogue if it's hidden.
@@ -68,7 +72,7 @@ Build your army directly from the commander interface. Press **B** to open the r
 
 **How to deploy**
 
-1. Select a unit from the catalogue.
+1. Click a numbered infantry or vehicle entry in the bottom catalogue. The catalogue folds away during placement.
 2. Move your cursor over open ground. 🟢 Green means you can deploy. 🔴 Red means the spot is blocked.
 3. Left-click to deploy or right-click to cancel. Your new units are automatically selected and ready for orders.
 

@@ -8,6 +8,10 @@ Manual checks include repeated F6 toggles while bots fight, holding fire during 
 
 ## Scripted test results
 
+### C4.3
+
+Kashyyyk completed 900 frames for the Republic at 1280×720 and CIS at 1600×900. The scripted pointer selected the second infantry class and a supported vehicle from the RmlUi catalogue. The Republic capture showed four infantry and one vehicle attacking. The CIS single-unit capture showed an Assault Droid and its health. Right-clicking the selection panel and dragging from it onto terrain preserved both groups.
+
 ### C4.2
 
 The Kashyyyk smoke test clicks Catalogue twice, previews and cancels each reinforcement type, then drags off the strip. Both 1280×720 and 1600×900 runs completed 900 frames. At 1600×900 the five-unit selection survived a right-click on the status strip and a drag from the strip to terrain. A later ground order succeeded.

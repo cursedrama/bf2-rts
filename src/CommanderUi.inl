@@ -1,3 +1,11 @@
+// Distinct IDs keep a press on a shortcut from activating its twin on release.
+static const struct CommanderButton { const char* id; unsigned action; } commanderButtons[]={
+    {"post",1},{"squad",2},{"vehicle",4},{"recruits",8},{"cancel",16},{"catalogue",32},
+    {"item1",64},{"item2",128},{"item3",256},{"item4",512},
+    {"item5",1024},{"item6",2048},{"item7",4096},{"item8",8192},
+    {"page",16384},{"repeat",32768},{"motor",65536},{"stop",131072}
+};
+
 // Included inside UiSystem. Use the engine's actual layout for picking, including DPI scaling.
 bool CommanderPointer(int handle,float x,float y,float width,float height,unsigned& action)
 {
@@ -14,11 +22,8 @@ bool CommanderPointer(int handle,float x,float y,float width,float height,unsign
         const bool over=hit && hit->GetOwnerDocument()==doc->pDocument && hit!=doc->pDocument;
         if (over)
         {
-            const auto& id=hit->GetId();
-            if (id=="catalogue") action=32;
-            if (id=="squad") action=2;
-            if (id=="vehicle") action=4;
-            if (id=="cancel") action=16;
+            for (const auto& button:commanderButtons)
+                if (hit->GetId()==button.id) { action=button.action; break; }
         }
         if (auto* dot=doc->pDocument->GetElementById("pointer"))
         {
@@ -41,9 +46,10 @@ void CommanderPressed(int handle,unsigned action,bool down)
     try
     {
         HeapScope scope;
-        const char* id=action==32?"catalogue":action==2?"squad":action==4?"vehicle":"cancel";
-        if (auto* button=doc->pDocument->GetElementById(id))
-            button->SetPseudoClass("active",down);
+        for (const auto& entry:commanderButtons)
+            if (entry.action==action)
+                if (auto* button=doc->pDocument->GetElementById(entry.id))
+                    button->SetPseudoClass("active",down);
     }
     catch (const std::bad_alloc&) { Abandon(kHeapFull); }
 }
